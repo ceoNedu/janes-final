@@ -1,0 +1,6 @@
+{
+  "name": "Jane's World",
+  "description": "Book hair installations, knotless braids, grooming, and hair care at Jane's World — with stylist recommendations, 60% upfront deposit payments, 5%-fee refund management, referrals, and admin operations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
