@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, KeyRound, Mail, Phone, ShieldCheck, User } from 'lucide-react';
 import { PHOTOS, STUDIO_CONTACT } from '../data/seedData';
 import { useApp } from '../store/AppContext';
@@ -10,9 +10,12 @@ type MethodTab = 'email' | 'phone' | 'google';
 
 export function AuthGate() {
   const {
+    adminStatus,
+    setupAdmin,
     loginUser,
     registerUser,
-    loginWithPhoneOtp,
+    sendPhoneOtp,
+    verifyPhoneOtp,
     loginWithGoogle,
     loginAdmin,
     capturedRefCode,
@@ -30,73 +33,120 @@ export function AuthGate() {
 
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
-  const [expectedOtp, setExpectedOtp] = useState('');
+  const [previewOtp, setPreviewOtp] = useState<string | null>(null);
 
-  const [adminEmail, setAdminEmail] = useState('');
+  const [adminName, setAdminName] = useState('Studio Admin');
+  const [adminEmail, setAdminEmail] = useState(adminStatus.adminEmailHint || '');
   const [adminPassword, setAdminPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
 
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const clearError = () => setError('');
 
-  const handleEmailAuth = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!adminEmail && adminStatus.adminEmailHint) {
+      setAdminEmail(adminStatus.adminEmailHint);
+    }
+  }, [adminStatus.adminEmailHint, adminEmail]);
+
+  const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     clearError();
-    if (mode === 'signup') {
-      const res = registerUser({
-        name,
-        email,
-        phone,
-        password,
-        authMethod: 'email',
-        referralCodeUsed: referralCode,
-      });
-      if (!res.ok) setError(res.error || 'Could not create account.');
-    } else {
-      const res = loginUser(email, password, 'email');
-      if (!res.ok) setError(res.error || 'Could not sign in.');
+    setSubmitting(true);
+    try {
+      if (mode === 'signup') {
+        const res = await registerUser({
+          name,
+          email,
+          phone,
+          password,
+          authMethod: 'email',
+          referralCodeUsed: referralCode,
+        });
+        if (!res.ok) setError(res.error || 'Could not create account.');
+      } else {
+        const res = await loginUser(email, password, 'email');
+        if (!res.ok) setError(res.error || 'Could not sign in.');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleSendOtp = () => {
+  const handleSendOtp = async () => {
+    if (submitting) return;
     clearError();
-    const digits = phone.replace(/\D/g, '');
-    if (digits.length < 7) {
-      setError('Enter a valid phone number (at least 7 digits) to receive your code.');
-      return;
+    setSubmitting(true);
+    try {
+      const res = await sendPhoneOtp(phone, name, referralCode);
+      if (!res.ok) {
+        setError(res.error || 'Could not send verification code.');
+        return;
+      }
+      setPreviewOtp(res.previewOtp || null);
+      setOtpCode('');
+      setOtpSent(true);
+    } finally {
+      setSubmitting(false);
     }
-    const generated = String(100000 + (digits.charCodeAt(digits.length - 1) * 7919) % 899999);
-    setExpectedOtp(generated);
-    setOtpCode('');
-    setOtpSent(true);
   };
 
-  const handleVerifyOtp = (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     clearError();
     if (!otpSent) {
-      handleSendOtp();
+      await handleSendOtp();
       return;
     }
-    if (otpCode.trim() !== expectedOtp) {
-      setError('The verification code does not match. Check the code shown above and try again.');
-      return;
+    setSubmitting(true);
+    try {
+      const res = await verifyPhoneOtp(phone, otpCode);
+      if (!res.ok) setError(res.error || 'Phone verification failed.');
+    } finally {
+      setSubmitting(false);
     }
-    const res = loginWithPhoneOtp(phone, name, referralCode);
-    if (!res.ok) setError(res.error || 'Phone verification failed.');
   };
 
-  const handleGoogleSubmit = (e: React.FormEvent) => {
+  const handleGoogleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     clearError();
-    const res = loginWithGoogle(email, name || email.split('@')[0] || 'Guest', referralCode);
-    if (!res.ok) setError(res.error || 'Google sign-in failed.');
+    setSubmitting(true);
+    try {
+      const res = await loginWithGoogle(email, name || email.split('@')[0] || 'Guest', referralCode);
+      if (!res.ok) setError(res.error || 'Google sign-in failed.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleAdminSubmit = (e: React.FormEvent) => {
+  const handleAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     clearError();
-    const res = loginAdmin(adminEmail, adminPassword);
-    if (!res.ok) setError(res.error || 'Invalid admin credentials.');
+    setSubmitting(true);
+    try {
+      if (!adminStatus.configured) {
+        if (adminPassword.length < 10) {
+          setError('Admin password must be at least 10 characters long.');
+          return;
+        }
+        if (adminPassword !== adminConfirmPassword) {
+          setError('Admin passwords do not match.');
+          return;
+        }
+        const res = await setupAdmin(adminEmail, adminPassword, adminName);
+        if (!res.ok) setError(res.error || 'Could not complete admin setup.');
+      } else {
+        const res = await loginAdmin(adminEmail, adminPassword);
+        if (!res.ok) setError(res.error || 'Invalid admin credentials.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -126,11 +176,11 @@ export function AuthGate() {
           <div className="col-span-5 flex flex-col gap-4 h-full">
             <div className="flex-1 min-h-0">
               <StudioImage
-                src={PHOTOS.maleHaircut}
-                alt="Precision men's fade haircut at Jane's World barbershop"
+                src={PHOTOS.salonFullInterior}
+                alt="Bright modern interior of Jane's World hair and grooming studio"
                 containerClassName="w-full h-full rounded-2xl bg-[#2A1D19]"
-                subLabel="Men's Grooming"
-                priceLabel="₦3,000"
+                subLabel="Inside the Studio"
+                priceLabel="Modern Lounge"
               />
             </div>
             <div className="flex-1 min-h-0">
@@ -178,14 +228,18 @@ export function AuthGate() {
           <div className="mb-6">
             <h2 className="font-display text-2xl font-bold text-[#231714] tracking-tight">
               {portal === 'admin'
-                ? 'Admin Console Sign In'
+                ? adminStatus.configured
+                  ? 'Admin Console Sign In'
+                  : 'Claim Admin Access'
                 : mode === 'signup'
                   ? 'Create your account'
                   : 'Welcome back'}
             </h2>
             <p className="mt-1.5 text-sm text-[#665550]">
               {portal === 'admin'
-                ? 'Restricted access for authorized studio managers and owners.'
+                ? adminStatus.configured
+                  ? 'Restricted access for authorized studio managers and owners.'
+                  : 'One-time setup: choose a strong admin password to lock your studio console.'
                 : 'Sign in or register to book stylists, barbers, and manage your appointments.'}
             </p>
           </div>
@@ -247,6 +301,7 @@ export function AuthGate() {
                     onClick={() => {
                       setMethod(id);
                       setOtpSent(false);
+                      setPreviewOtp(null);
                       clearError();
                     }}
                     className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
@@ -271,6 +326,7 @@ export function AuthGate() {
                       <input
                         type="text"
                         required
+                        autoComplete="name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="e.g. Chidinma Osei or David Musa"
@@ -286,6 +342,7 @@ export function AuthGate() {
                     <input
                       type="email"
                       required
+                      autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.com"
@@ -301,6 +358,7 @@ export function AuthGate() {
                       <input
                         type="tel"
                         required
+                        autoComplete="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="e.g. 0803 123 4567"
@@ -316,10 +374,11 @@ export function AuthGate() {
                     <input
                       type="password"
                       required
-                      minLength={6}
+                      minLength={mode === 'signup' ? 8 : 1}
+                      autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="At least 6 characters"
+                      placeholder={mode === 'signup' ? 'At least 8 characters' : 'Enter your password'}
                       className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714] placeholder:text-[#9A8A85]"
                     />
                   </div>
@@ -341,9 +400,16 @@ export function AuthGate() {
 
                   <button
                     type="submit"
-                    className="w-full h-11 bg-[#E04843] hover:bg-[#C53631] text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 mt-1"
+                    disabled={submitting}
+                    className="w-full h-11 bg-[#E04843] hover:bg-[#C53631] disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 mt-1"
                   >
-                    <span>{mode === 'signup' ? 'Create Account & Enter' : 'Sign In'}</span>
+                    <span>
+                      {submitting
+                        ? 'Please wait...'
+                        : mode === 'signup'
+                          ? 'Create Account & Enter'
+                          : 'Sign In'}
+                    </span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
 
@@ -373,6 +439,7 @@ export function AuthGate() {
                       type="tel"
                       required
                       disabled={otpSent}
+                      autoComplete="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="e.g. 0803 555 0199"
@@ -412,10 +479,20 @@ export function AuthGate() {
                   {otpSent && (
                     <div className="space-y-3">
                       <div className="rounded-xl border border-[#E8E0DC] bg-[#FAF7F5] px-3.5 py-2.5 text-xs text-[#231714]">
-                        Demo verification code sent to <strong>{phone}</strong>:{' '}
-                        <span className="font-semibold tabular-nums text-[#C53631]">
-                          {expectedOtp}
-                        </span>
+                        {previewOtp ? (
+                          <>
+                            Preview verification code for <strong>{phone}</strong>:{' '}
+                            <span className="font-semibold tabular-nums text-[#C53631]">
+                              {previewOtp}
+                            </span>{' '}
+                            (expires in 5 minutes)
+                          </>
+                        ) : (
+                          <>
+                            A 6-digit verification code has been sent to <strong>{phone}</strong>.
+                            It expires in 5 minutes.
+                          </>
+                        )}
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-[#231714] mb-1">
@@ -424,6 +501,7 @@ export function AuthGate() {
                         <input
                           type="text"
                           required
+                          inputMode="numeric"
                           maxLength={6}
                           value={otpCode}
                           onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
@@ -436,9 +514,14 @@ export function AuthGate() {
 
                   <button
                     type="submit"
-                    className="w-full h-11 bg-[#E04843] hover:bg-[#C53631] text-white text-sm font-semibold rounded-xl transition-colors"
+                    disabled={submitting}
+                    className="w-full h-11 bg-[#E04843] hover:bg-[#C53631] disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors"
                   >
-                    {otpSent ? 'Verify & Sign In' : 'Send Verification Code'}
+                    {submitting
+                      ? 'Please wait...'
+                      : otpSent
+                        ? 'Verify & Sign In'
+                        : 'Send Verification Code'}
                   </button>
 
                   {otpSent && (
@@ -447,6 +530,7 @@ export function AuthGate() {
                       onClick={() => {
                         setOtpSent(false);
                         setOtpCode('');
+                        setPreviewOtp(null);
                       }}
                       className="w-full text-xs text-[#665550] hover:text-[#231714] font-medium"
                     >
@@ -501,24 +585,41 @@ export function AuthGate() {
                   </div>
                   <button
                     type="submit"
-                    className="w-full h-11 bg-[#231714] hover:bg-[#3A2A25] text-white text-sm font-semibold rounded-xl transition-colors"
+                    disabled={submitting}
+                    className="w-full h-11 bg-[#231714] hover:bg-[#3A2A25] disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors"
                   >
-                    Continue with Google
+                    {submitting ? 'Signing in...' : 'Continue with Google'}
                   </button>
                 </form>
               )}
             </>
+          ) : adminStatus.loading ? (
+            <p className="py-8 text-center text-sm text-[#665550]">Checking admin status...</p>
           ) : (
             <form onSubmit={handleAdminSubmit} className="space-y-4">
-              <div className="rounded-xl border border-[#E8E0DC] bg-[#F3ECE6] px-4 py-3 text-xs text-[#4A3B36] space-y-1">
-                <p className="font-semibold text-[#231714]">Admin demo sign-in</p>
-                <p>
-                  Email: <span className="font-semibold text-[#231714]">admin@janesworld.ng</span>
-                </p>
-                <p>
-                  Password: <span className="font-semibold text-[#231714]">JaneAdmin2026!</span>
-                </p>
-              </div>
+              {!adminStatus.configured && (
+                <div className="rounded-xl border border-[#0F766E]/25 bg-[#F0FAF9] px-4 py-3 text-xs text-[#115E59] leading-relaxed">
+                  First-run setup: create the administrator account now. Once saved, this setup
+                  screen locks permanently and requires your password to sign in.
+                </div>
+              )}
+
+              {!adminStatus.configured && (
+                <div>
+                  <label className="block text-xs font-medium text-[#231714] mb-1">
+                    Admin Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={adminName}
+                    onChange={(e) => setAdminName(e.target.value)}
+                    placeholder="Studio Admin"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714]"
+                  />
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium text-[#231714] mb-1">
                   Admin Email
@@ -526,31 +627,63 @@ export function AuthGate() {
                 <input
                   type="email"
                   required
+                  autoComplete="username"
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
                   placeholder="admin@janesworld.ng"
                   className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714]"
                 />
               </div>
+
               <div>
                 <label className="block text-xs font-medium text-[#231714] mb-1">
-                  Admin Password
+                  {adminStatus.configured ? 'Admin Password' : 'Choose Admin Password'}
                 </label>
                 <input
                   type="password"
                   required
+                  minLength={adminStatus.configured ? 1 : 10}
+                  autoComplete={adminStatus.configured ? 'current-password' : 'new-password'}
                   value={adminPassword}
                   onChange={(e) => setAdminPassword(e.target.value)}
-                  placeholder="Enter admin password"
+                  placeholder={
+                    adminStatus.configured ? 'Enter admin password' : 'At least 10 characters'
+                  }
                   className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714]"
                 />
               </div>
+
+              {!adminStatus.configured && (
+                <div>
+                  <label className="block text-xs font-medium text-[#231714] mb-1">
+                    Confirm Admin Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={10}
+                    autoComplete="new-password"
+                    value={adminConfirmPassword}
+                    onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                    placeholder="Re-enter admin password"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714]"
+                  />
+                </div>
+              )}
+
               <button
                 type="submit"
-                className="w-full h-11 bg-[#231714] hover:bg-[#3A2A25] text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2"
+                disabled={submitting}
+                className="w-full h-11 bg-[#231714] hover:bg-[#3A2A25] disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2"
               >
                 <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                <span>Enter Admin Console</span>
+                <span>
+                  {submitting
+                    ? 'Please wait...'
+                    : adminStatus.configured
+                      ? 'Enter Admin Console'
+                      : 'Lock & Create Admin Account'}
+                </span>
               </button>
             </form>
           )}

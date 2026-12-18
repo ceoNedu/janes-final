@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Scissors } from 'lucide-react';
+import { isValidImageUrl } from '../utils/format';
 
 interface StudioImageProps {
   src: string;
@@ -24,11 +25,17 @@ export function StudioImage({
 }: StudioImageProps) {
   const [failed, setFailed] = useState(false);
 
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  const safeSrc = isValidImageUrl(src) ? src : '';
+
   return (
     <div className={`relative overflow-hidden bg-[#F5EEEC] ${containerClassName}`}>
-      {!failed && src ? (
+      {!failed && safeSrc ? (
         <img
-          src={src}
+          src={safeSrc}
           alt={alt}
           referrerPolicy="no-referrer"
           loading="lazy"

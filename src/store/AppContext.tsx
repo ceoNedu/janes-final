@@ -1,17 +1,10 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import {
-  SEED_CATALOG,
-  SEED_INQUIRIES,
-  SEED_REVIEWS,
-  SEED_SERVICES,
-  SEED_STYLISTS,
-  SEED_USERS,
-} from '../data/seedData';
-import {
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import type {
   Appointment,
   AuthMethod,
   BookingPrefill,
   CatalogProduct,
+  EmailVerificationNotice,
   Inquiry,
   PageId,
   PaymentMethod,
@@ -25,20 +18,15 @@ import {
   ToastMessage,
   UserAccount,
 } from '../types';
-import {
-  computeBalance40,
-  computeDeposit60,
-  computeRefundBreakdown,
-  generateId,
-  generateReferralCode,
-  simpleHash,
-} from '../utils/format';
+import { generateId } from '../utils/format';
 
-const STORAGE_KEY = 'janes_world_studio_v1';
-const SESSION_KEY = 'janes_world_session_uid';
+export type PublicUser = Omit<
+  UserAccount,
+  'passwordHash' | 'emailVerificationTokenHash' | 'emailVerificationExpiresAt'
+>;
 
-interface PersistedState {
-  users: UserAccount[];
+interface StudioSnapshot {
+  users: PublicUser[];
   services: ServiceItem[];
   catalog: CatalogProduct[];
   stylists: Stylist[];
@@ -50,41 +38,36 @@ interface PersistedState {
   inquiries: Inquiry[];
 }
 
-function getInitialState(): PersistedState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<PersistedState>;
-      if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.services)) {
-        return {
-          users: parsed.users.length > 0 ? parsed.users : SEED_USERS,
-          services: parsed.services.length > 0 ? parsed.services : SEED_SERVICES,
-          catalog: Array.isArray(parsed.catalog) && parsed.catalog.length > 0 ? parsed.catalog : SEED_CATALOG,
-          stylists: Array.isArray(parsed.stylists) && parsed.stylists.length > 0 ? parsed.stylists : SEED_STYLISTS,
-          appointments: Array.isArray(parsed.appointments) ? parsed.appointments : [],
-          payments: Array.isArray(parsed.payments) ? parsed.payments : [],
-          refunds: Array.isArray(parsed.refunds) ? parsed.refunds : [],
-          reviews: Array.isArray(parsed.reviews) ? parsed.reviews : SEED_REVIEWS,
-          referrals: Array.isArray(parsed.referrals) ? parsed.referrals : [],
-          inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : SEED_INQUIRIES,
-        };
-      }
-    }
-  } catch {
-    // Corrupted localStorage falls back cleanly to initial seed.
-  }
-  return {
-    users: SEED_USERS,
-    services: SEED_SERVICES,
-    catalog: SEED_CATALOG,
-    stylists: SEED_STYLISTS,
-    appointments: [],
-    payments: [],
-    refunds: [],
-    reviews: SEED_REVIEWS,
-    referrals: [],
-    inquiries: SEED_INQUIRIES,
-  };
+const EMPTY_SNAPSHOT: StudioSnapshot = {
+  users: [],
+  services: [],
+  catalog: [],
+  stylists: [],
+  appointments: [],
+  payments: [],
+  refunds: [],
+  reviews: [],
+  referrals: [],
+  inquiries: [],
+};
+
+interface AdminStatus {
+  loading: boolean;
+  configured: boolean;
+  envOverride: boolean;
+  adminEmailHint: string;
+}
+
+interface AuthResult {
+  ok: boolean;
+  error?: string;
+}
+
+interface OtpSendResult {
+  ok: boolean;
+  error?: string;
+  previewOtp?: string;
+  expiresInSeconds?: number;
 }
 
 interface RegisterUserInput {
@@ -98,8 +81,7 @@ interface RegisterUserInput {
 
 interface CreateAppointmentInput {
   serviceId: string;
-  selectedTierLabel?: string;
-  servicePrice: number;
+  tierIndex?: number;
   catalogAddOnId?: string;
   stylistId: string;
   date: string;
@@ -112,7 +94,6 @@ interface SubmitPaymentInput {
   appointmentId: string;
   type: PaymentType;
   method: PaymentMethod;
-  amount: number;
   reference: string;
   transferSenderName?: string;
   receiptImage?: string;
@@ -128,6 +109,14 @@ interface SubmitRefundInput {
   accountName: string;
 }
 
+interface AuthResponseBody {
+  token: string;
+  expiresAt: number;
+  user: PublicUser;
+  snapshot: StudioSnapshot;
+  emailVerification?: EmailVerificationNotice;
+}
+
 interface AppContextValue {
   // Navigation
   activePage: PageId;
@@ -136,18 +125,26 @@ interface AppContextValue {
   clearBookingPrefill: () => void;
   capturedRefCode: string;
 
-  // Auth
-  currentUser: UserAccount | null;
+  // Auth (Bearer session held strictly in memory — never in localStorage)
+  currentUser: PublicUser | null;
   isAdmin: boolean;
-  loginUser: (identifier: string, password: string, method: AuthMethod) => { ok: boolean; error?: string };
-  loginWithPhoneOtp: (phone: string, name?: string, referralCodeUsed?: string) => { ok: boolean; error?: string };
-  loginWithGoogle: (email: string, name: string, referralCodeUsed?: string) => { ok: boolean; error?: string };
-  registerUser: (input: RegisterUserInput) => { ok: boolean; error?: string };
-  loginAdmin: (email: string, password: string) => { ok: boolean; error?: string };
-  logout: () => void;
+  adminStatus: AdminStatus;
+  refreshAdminStatus: () => Promise<void>;
+  setupAdmin: (email: string, password: string, name?: string) => Promise<AuthResult>;
+  loginUser: (identifier: string, password: string, method: AuthMethod) => Promise<AuthResult>;
+  sendPhoneOtp: (phone: string, name?: string, referralCodeUsed?: string) => Promise<OtpSendResult>;
+  verifyPhoneOtp: (phone: string, code: string) => Promise<AuthResult>;
+  loginWithGoogle: (email: string, name: string, referralCodeUsed?: string) => Promise<AuthResult>;
+  registerUser: (input: RegisterUserInput) => Promise<AuthResult>;
+  loginAdmin: (email: string, password: string) => Promise<AuthResult>;
+  logout: () => Promise<void>;
+  verificationNotice: EmailVerificationNotice | null;
+  dismissVerificationNotice: () => void;
+  verifyEmailToken: (rawToken: string) => Promise<AuthResult>;
+  resendVerificationEmail: () => Promise<AuthResult>;
 
-  // Data collections
-  users: UserAccount[];
+  // Data collections (RLS-scoped by server)
+  users: PublicUser[];
   services: ServiceItem[];
   catalog: CatalogProduct[];
   stylists: Stylist[];
@@ -159,33 +156,33 @@ interface AppContextValue {
   inquiries: Inquiry[];
 
   // User actions
-  createAppointment: (input: CreateAppointmentInput) => Appointment | null;
-  requestReschedule: (appointmentId: string, newDate: string, newTime: string) => boolean;
-  cancelAppointment: (appointmentId: string) => boolean;
-  updateBalanceDueDate: (appointmentId: string, dueDate: string) => boolean;
-  submitPayment: (input: SubmitPaymentInput) => PaymentRecord | null;
-  requestRefund: (input: SubmitRefundInput) => RefundRequest | null;
+  createAppointment: (input: CreateAppointmentInput) => Promise<Appointment | null>;
+  requestReschedule: (appointmentId: string, newDate: string, newTime: string) => Promise<boolean>;
+  cancelAppointment: (appointmentId: string) => Promise<boolean>;
+  updateBalanceDueDate: (appointmentId: string, dueDate: string) => Promise<boolean>;
+  submitPayment: (input: SubmitPaymentInput) => Promise<PaymentRecord | null>;
+  requestRefund: (input: SubmitRefundInput) => Promise<RefundRequest | null>;
   submitReview: (input: {
     serviceId: string;
     stylistId?: string;
     appointmentId?: string;
     rating: number;
     comment: string;
-  }) => ServiceReview | null;
-  submitInquiry: (input: { name: string; contact: string; subject: string; message: string }) => Inquiry;
+  }) => Promise<ServiceReview | null>;
+  submitInquiry: (input: { name: string; contact: string; subject: string; message: string }) => Promise<Inquiry | null>;
 
   // Admin actions
-  adminConfirmPayment: (paymentId: string, decision: 'confirmed' | 'rejected', note?: string) => void;
-  adminConfirmAppointment: (appointmentId: string, decision: 'confirmed' | 'completed' | 'cancelled') => void;
-  adminConfirmReschedule: (appointmentId: string, approve: boolean) => void;
-  adminConfirmRefund: (refundId: string, decision: 'confirmed' | 'rejected', note?: string) => void;
-  adminSaveService: (service: Omit<ServiceItem, 'id' | 'rating' | 'reviewCount'> & { id?: string }) => void;
-  adminDeleteService: (serviceId: string) => void;
-  adminSaveCatalogProduct: (product: Omit<CatalogProduct, 'id'> & { id?: string }) => void;
-  adminDeleteCatalogProduct: (productId: string) => void;
-  adminSaveStylist: (stylist: Omit<Stylist, 'id' | 'rating' | 'reviewCount' | 'completedJobs'> & { id?: string }) => void;
-  adminResolveInquiry: (inquiryId: string, reply: string) => void;
-  adminDeleteReview: (reviewId: string) => void;
+  adminConfirmPayment: (paymentId: string, decision: 'confirmed' | 'rejected', note?: string) => Promise<boolean>;
+  adminConfirmAppointment: (appointmentId: string, decision: 'confirmed' | 'completed' | 'cancelled') => Promise<boolean>;
+  adminConfirmReschedule: (appointmentId: string, approve: boolean) => Promise<boolean>;
+  adminConfirmRefund: (refundId: string, decision: 'confirmed' | 'rejected', note?: string) => Promise<boolean>;
+  adminSaveService: (service: Omit<ServiceItem, 'id' | 'rating' | 'reviewCount'> & { id?: string }) => Promise<boolean>;
+  adminDeleteService: (serviceId: string) => Promise<boolean>;
+  adminSaveCatalogProduct: (product: Omit<CatalogProduct, 'id'> & { id?: string }) => Promise<boolean>;
+  adminDeleteCatalogProduct: (productId: string) => Promise<boolean>;
+  adminSaveStylist: (stylist: Omit<Stylist, 'id' | 'rating' | 'reviewCount' | 'completedJobs'> & { id?: string }) => Promise<boolean>;
+  adminResolveInquiry: (inquiryId: string, reply: string) => Promise<boolean>;
+  adminDeleteReview: (reviewId: string) => Promise<boolean>;
 
   // Helpers
   getRecommendedStylist: (serviceCategory: ServiceItem['category']) => Stylist | undefined;
@@ -196,66 +193,136 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+async function parseJsonSafe<T>(res: Response): Promise<T | null> {
+  try {
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<PersistedState>(getInitialState);
-  const [sessionUserId, setSessionUserId] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(SESSION_KEY);
-    } catch {
-      return null;
-    }
+  const [state, setState] = useState<StudioSnapshot>(EMPTY_SNAPSHOT);
+  // Strictly in-memory session token and current user (prevents token exfiltration from localStorage).
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<PublicUser | null>(null);
+  const [adminStatus, setAdminStatus] = useState<AdminStatus>({
+    loading: true,
+    configured: true,
+    envOverride: false,
+    adminEmailHint: 'admin@janesworld.ng',
   });
   const [activePage, setActivePage] = useState<PageId>('home');
   const [bookingPrefill, setBookingPrefill] = useState<BookingPrefill>({});
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [verificationNotice, setVerificationNotice] = useState<EmailVerificationNotice | null>(null);
   const [capturedRefCode] = useState<string>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      return (params.get('ref') || '').trim().toUpperCase();
+      return (params.get('ref') || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
     } catch {
       return '';
     }
   });
 
-  // Persist state safely to localStorage.
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Storage quota reached; keep state in memory for current session.
-    }
-  }, [state]);
-
-  useEffect(() => {
-    try {
-      if (sessionUserId) {
-        localStorage.setItem(SESSION_KEY, sessionUserId);
-      } else {
-        localStorage.removeItem(SESSION_KEY);
-      }
-    } catch {
-      // Ignore storage write errors.
-    }
-  }, [sessionUserId]);
+  const isAdmin = currentUser?.role === 'admin';
 
   const pushToast = useCallback((message: string, tone: ToastMessage['tone'] = 'success') => {
     const id = generateId('toast');
     setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4200);
+    }, 4500);
   }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const currentUser = useMemo(
-    () => state.users.find((u) => u.id === sessionUserId) ?? null,
-    [state.users, sessionUserId],
-  );
+  const clearSessionState = useCallback(() => {
+    setSessionToken(null);
+    setCurrentUser(null);
+    setState(EMPTY_SNAPSHOT);
+    setVerificationNotice(null);
+    setActivePage('home');
+  }, []);
 
-  const isAdmin = currentUser?.role === 'admin';
+  const applyAuthSession = useCallback((body: AuthResponseBody, landingPage: PageId) => {
+    setSessionToken(body.token);
+    setCurrentUser(body.user);
+    setState(body.snapshot);
+    setActivePage(landingPage);
+  }, []);
+
+  const refreshAdminStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth/admin-status', { cache: 'no-store' });
+      const data = await parseJsonSafe<{
+        configured?: boolean;
+        envOverride?: boolean;
+        adminEmailHint?: string;
+      }>(res);
+      if (res.ok && data) {
+        setAdminStatus({
+          loading: false,
+          configured: Boolean(data.configured),
+          envOverride: Boolean(data.envOverride),
+          adminEmailHint: data.adminEmailHint || 'admin@janesworld.ng',
+        });
+        return;
+      }
+    } catch {
+      // Keep default state on transient network failure.
+    }
+    setAdminStatus((prev) => ({ ...prev, loading: false }));
+  }, []);
+
+  useEffect(() => {
+    void refreshAdminStatus();
+  }, [refreshAdminStatus]);
+
+  // Authenticated API helper with centralized 401/403/429 handling.
+  const apiFetch = useCallback(
+    async <T,>(
+      path: string,
+      options: RequestInit = {},
+    ): Promise<{ ok: true; data: T } | { ok: false; error: string; status: number }> => {
+      const headers = new Headers(options.headers);
+      if (options.body && !headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json');
+      }
+      if (sessionToken) {
+        headers.set('Authorization', `Bearer ${sessionToken}`);
+      }
+
+      try {
+        const res = await fetch(path, {
+          ...options,
+          headers,
+          cache: 'no-store',
+        });
+        const body = await parseJsonSafe<T & { error?: string }>(res);
+        if (!res.ok) {
+          const message =
+            body?.error ||
+            (res.status === 429
+              ? 'Too many requests. Please wait briefly and try again.'
+              : res.status === 403
+                ? 'Access denied.'
+                : 'Request failed. Please try again.');
+          if (res.status === 401 && sessionToken) {
+            clearSessionState();
+            pushToast('Your session expired. Please sign in again.', 'info');
+          }
+          return { ok: false, error: message, status: res.status };
+        }
+        return { ok: true, data: body as T };
+      } catch {
+        return { ok: false, error: 'Network error. Please check your connection.', status: 0 };
+      }
+    },
+    [sessionToken, clearSessionState, pushToast],
+  );
 
   const navigate = useCallback(
     (page: PageId, prefill?: BookingPrefill) => {
@@ -274,784 +341,720 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const clearBookingPrefill = useCallback(() => setBookingPrefill({}), []);
 
-  const linkReferralIfValid = useCallback(
-    (prev: PersistedState, newUser: UserAccount, refCode?: string): ReferralRecord[] => {
-      const normalized = (refCode || '').trim().toUpperCase();
-      if (!normalized) return prev.referrals;
-      const referrer = prev.users.find(
-        (u) => u.referralCode.toUpperCase() === normalized && u.id !== newUser.id,
-      );
-      if (!referrer) return prev.referrals;
-      const alreadyExists = prev.referrals.some((r) => r.referredUserId === newUser.id);
-      if (alreadyExists) return prev.referrals;
-      return [
-        {
-          id: generateId('ref'),
-          referrerUserId: referrer.id,
-          referrerCode: referrer.referralCode,
-          referredUserId: newUser.id,
-          referredName: newUser.name,
-          status: 'registered',
-          createdAt: new Date().toISOString(),
-        },
-        ...prev.referrals,
-      ];
-    },
-    [],
-  );
-
-  const registerUser = useCallback(
-    (input: RegisterUserInput): { ok: boolean; error?: string } => {
-      const name = input.name.trim();
-      const email = input.email.trim().toLowerCase();
-      const phone = input.phone.trim();
-      if (name.length < 2) return { ok: false, error: 'Please enter your full name.' };
-      if (input.authMethod === 'email' && !email.includes('@')) {
-        return { ok: false, error: 'Please enter a valid email address.' };
-      }
-      if (phone.length < 7 && input.authMethod === 'phone') {
-        return { ok: false, error: 'Please enter a valid phone number.' };
-      }
-      if (input.password.length < 6) {
-        return { ok: false, error: 'Password must be at least 6 characters.' };
-      }
-      const duplicate = state.users.find(
-        (u) =>
-          (email && u.email.toLowerCase() === email) ||
-          (phone && u.phone.replace(/\s+/g, '') === phone.replace(/\s+/g, '')),
-      );
-      if (duplicate) {
-        return { ok: false, error: 'An account with this email or phone already exists. Please log in.' };
-      }
-
-      const refCodeUsed = (input.referralCodeUsed || capturedRefCode).trim().toUpperCase();
-      const newUser: UserAccount = {
-        id: generateId('usr'),
-        name,
-        email,
-        phone,
-        passwordHash: simpleHash(input.password),
-        role: 'user',
-        authMethod: input.authMethod,
-        referralCode: generateReferralCode(name),
-        referredByCode: refCodeUsed || undefined,
-        joinedAt: new Date().toISOString(),
-      };
-
-      setState((prev) => ({
-        ...prev,
-        users: [newUser, ...prev.users],
-        referrals: linkReferralIfValid(prev, newUser, refCodeUsed),
-      }));
-      setSessionUserId(newUser.id);
-      setActivePage('home');
-      pushToast(`Welcome to Jane's World, ${newUser.name}!`);
+  // --- Auth Flows ---
+  const setupAdmin = useCallback(
+    async (email: string, password: string, name?: string): Promise<AuthResult> => {
+      const res = await apiFetch<AuthResponseBody>('/api/auth/admin-setup', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim(), password, name: name?.trim() }),
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      applyAuthSession(res.data, 'admin');
+      await refreshAdminStatus();
+      pushToast('Admin account created and secured. Welcome to Jane’s World Console.');
       return { ok: true };
     },
-    [state.users, capturedRefCode, linkReferralIfValid, pushToast],
+    [apiFetch, applyAuthSession, refreshAdminStatus, pushToast],
+  );
+
+  const dismissVerificationNotice = useCallback(() => setVerificationNotice(null), []);
+
+  const verifyEmailToken = useCallback(
+    async (rawToken: string): Promise<AuthResult> => {
+      const cleanToken = rawToken.trim();
+      const res = await apiFetch<{ verified: boolean; user: PublicUser }>('/api/auth/verify-email', {
+        method: 'POST',
+        body: JSON.stringify({ token: cleanToken }),
+      });
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return { ok: false, error: res.error };
+      }
+      setCurrentUser((prev) => (prev && prev.id === res.data.user.id ? res.data.user : prev));
+      setVerificationNotice(null);
+      pushToast('Your email account has been verified! Welcome to Glamworld.');
+      return { ok: true };
+    },
+    [apiFetch, pushToast],
+  );
+
+  // Auto-verify if user opens a confirmation link containing ?verify_email=<token>.
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('verify_email');
+      if (!token) return;
+      params.delete('verify_email');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+      void verifyEmailToken(token);
+    } catch {
+      // Ignore URL parsing errors.
+    }
+  }, [verifyEmailToken]);
+
+  const resendVerificationEmail = useCallback(async (): Promise<AuthResult> => {
+    const res = await apiFetch<{
+      verified?: boolean;
+      alreadyVerified?: boolean;
+      emailVerification?: EmailVerificationNotice;
+    }>('/api/auth/resend-verification', { method: 'POST' });
+    if (!res.ok) {
+      pushToast(res.error, 'error');
+      return { ok: false, error: res.error };
+    }
+    if (res.data.alreadyVerified) {
+      setCurrentUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
+      setVerificationNotice(null);
+      pushToast('Your email is already verified.', 'info');
+      return { ok: true };
+    }
+    if (res.data.emailVerification) {
+      setVerificationNotice(res.data.emailVerification);
+    }
+    pushToast('Verification email sent! Please check your inbox.');
+    return { ok: true };
+  }, [apiFetch, pushToast]);
+
+  const registerUser = useCallback(
+    async (input: RegisterUserInput): Promise<AuthResult> => {
+      const res = await apiFetch<AuthResponseBody>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: input.name,
+          email: input.email,
+          phone: input.phone,
+          password: input.password,
+          referralCodeUsed: input.referralCodeUsed || capturedRefCode,
+        }),
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      applyAuthSession(res.data, 'home');
+      if (res.data.emailVerification) {
+        setVerificationNotice(res.data.emailVerification);
+      }
+      pushToast(
+        `Welcome to Glamworld, ${res.data.user.name}! Please confirm your account using the verification link sent to your email.`,
+      );
+      return { ok: true };
+    },
+    [apiFetch, capturedRefCode, applyAuthSession, pushToast],
   );
 
   const loginUser = useCallback(
-    (identifier: string, password: string, method: AuthMethod): { ok: boolean; error?: string } => {
-      const normalized = identifier.trim().toLowerCase();
-      const digitsOnly = identifier.replace(/\D/g, '');
-      const user = state.users.find((u) => {
-        if (method === 'phone') {
-          return u.phone.replace(/\D/g, '') === digitsOnly && digitsOnly.length >= 7;
-        }
-        return u.email.toLowerCase() === normalized;
+    async (identifier: string, password: string, _method: AuthMethod): Promise<AuthResult> => {
+      const res = await apiFetch<AuthResponseBody>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: identifier.trim(), password }),
       });
-      if (!user) {
-        return { ok: false, error: 'No matching account found. Please create a new account.' };
-      }
-      if (user.role === 'admin') {
-        return { ok: false, error: 'Admin accounts must sign in using the Admin Login tab.' };
-      }
-      if (user.passwordHash !== simpleHash(password)) {
-        return { ok: false, error: 'Incorrect password. Please try again.' };
-      }
-      setSessionUserId(user.id);
-      setActivePage('home');
-      pushToast(`Welcome back, ${user.name}.`);
+      if (!res.ok) return { ok: false, error: res.error };
+      applyAuthSession(res.data, 'home');
+      pushToast(`Welcome back, ${res.data.user.name}.`);
       return { ok: true };
     },
-    [state.users, pushToast],
+    [apiFetch, applyAuthSession, pushToast],
   );
 
-  const loginWithPhoneOtp = useCallback(
-    (phone: string, name?: string, referralCodeUsed?: string): { ok: boolean; error?: string } => {
-      const digits = phone.replace(/\D/g, '');
-      if (digits.length < 7) {
-        return { ok: false, error: 'Please enter a valid phone number.' };
-      }
-      const existing = state.users.find((u) => u.phone.replace(/\D/g, '') === digits);
-      if (existing) {
-        if (existing.role === 'admin') {
-          return { ok: false, error: 'Admin accounts must sign in via the Admin Login tab.' };
-        }
-        setSessionUserId(existing.id);
-        setActivePage('home');
-        pushToast(`Signed in via phone as ${existing.name}.`);
-        return { ok: true };
-      }
-      const cleanName = (name || '').trim() || `Client ${digits.slice(-4)}`;
-      const refCode = (referralCodeUsed || capturedRefCode).trim().toUpperCase();
-      const newUser: UserAccount = {
-        id: generateId('usr'),
-        name: cleanName,
-        email: '',
-        phone: phone.trim(),
-        passwordHash: simpleHash(`phone_otp_${digits}`),
-        role: 'user',
-        authMethod: 'phone',
-        referralCode: generateReferralCode(cleanName),
-        referredByCode: refCode || undefined,
-        joinedAt: new Date().toISOString(),
+  const sendPhoneOtp = useCallback(
+    async (phone: string, name?: string, referralCodeUsed?: string): Promise<OtpSendResult> => {
+      const res = await apiFetch<{ sent: boolean; previewOtp?: string; expiresInSeconds?: number }>(
+        '/api/auth/otp/send',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            phone: phone.trim(),
+            name: name?.trim(),
+            referralCodeUsed: referralCodeUsed || capturedRefCode,
+          }),
+        },
+      );
+      if (!res.ok) return { ok: false, error: res.error };
+      return {
+        ok: true,
+        previewOtp: res.data.previewOtp,
+        expiresInSeconds: res.data.expiresInSeconds,
       };
-      setState((prev) => ({
-        ...prev,
-        users: [newUser, ...prev.users],
-        referrals: linkReferralIfValid(prev, newUser, refCode),
-      }));
-      setSessionUserId(newUser.id);
-      setActivePage('home');
-      pushToast(`Phone verified. Welcome to Jane's World, ${newUser.name}!`);
+    },
+    [apiFetch, capturedRefCode],
+  );
+
+  const verifyPhoneOtp = useCallback(
+    async (phone: string, code: string): Promise<AuthResult> => {
+      const res = await apiFetch<AuthResponseBody>('/api/auth/otp/verify', {
+        method: 'POST',
+        body: JSON.stringify({ phone: phone.trim(), code: code.trim() }),
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      applyAuthSession(res.data, 'home');
+      pushToast(`Phone verified. Welcome to Jane's World, ${res.data.user.name}!`);
       return { ok: true };
     },
-    [state.users, capturedRefCode, linkReferralIfValid, pushToast],
+    [apiFetch, applyAuthSession, pushToast],
   );
 
   const loginWithGoogle = useCallback(
-    (email: string, name: string, referralCodeUsed?: string): { ok: boolean; error?: string } => {
-      const cleanEmail = email.trim().toLowerCase();
-      const cleanName = name.trim();
-      if (!cleanEmail.includes('@') || !cleanName) {
-        return { ok: false, error: 'Please enter your Google account name and email.' };
-      }
-      const existing = state.users.find((u) => u.email.toLowerCase() === cleanEmail);
-      if (existing) {
-        if (existing.role === 'admin') {
-          return { ok: false, error: 'Use the Admin Login tab to sign into an admin account.' };
-        }
-        setSessionUserId(existing.id);
-        setActivePage('home');
-        pushToast(`Signed in with Google as ${existing.name}.`);
-        return { ok: true };
-      }
-      const refCode = (referralCodeUsed || capturedRefCode).trim().toUpperCase();
-      const newUser: UserAccount = {
-        id: generateId('usr'),
-        name: cleanName,
-        email: cleanEmail,
-        phone: '',
-        passwordHash: simpleHash(`google_${cleanEmail}`),
-        role: 'user',
-        authMethod: 'google',
-        referralCode: generateReferralCode(cleanName),
-        referredByCode: refCode || undefined,
-        joinedAt: new Date().toISOString(),
-      };
-      setState((prev) => ({
-        ...prev,
-        users: [newUser, ...prev.users],
-        referrals: linkReferralIfValid(prev, newUser, refCode),
-      }));
-      setSessionUserId(newUser.id);
-      setActivePage('home');
-      pushToast(`Google account connected. Welcome, ${newUser.name}!`);
+    async (email: string, name: string, referralCodeUsed?: string): Promise<AuthResult> => {
+      const res = await apiFetch<AuthResponseBody>('/api/auth/google', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim(),
+          name: name.trim(),
+          referralCodeUsed: referralCodeUsed || capturedRefCode,
+        }),
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      applyAuthSession(res.data, 'home');
+      pushToast(`Google account connected. Welcome, ${res.data.user.name}!`);
       return { ok: true };
     },
-    [state.users, capturedRefCode, linkReferralIfValid, pushToast],
+    [apiFetch, capturedRefCode, applyAuthSession, pushToast],
   );
 
   const loginAdmin = useCallback(
-    (email: string, password: string): { ok: boolean; error?: string } => {
-      const normalized = email.trim().toLowerCase();
-      const admin = state.users.find(
-        (u) => u.role === 'admin' && u.email.toLowerCase() === normalized,
-      );
-      if (!admin) {
-        return { ok: false, error: 'No admin account matches that email.' };
-      }
-      if (admin.passwordHash !== simpleHash(password)) {
-        return { ok: false, error: 'Invalid admin password.' };
-      }
-      setSessionUserId(admin.id);
-      setActivePage('admin');
+    async (email: string, password: string): Promise<AuthResult> => {
+      const res = await apiFetch<AuthResponseBody>('/api/auth/admin-login', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      applyAuthSession(res.data, 'admin');
       pushToast('Signed in to Jane’s World Admin Console.');
       return { ok: true };
     },
-    [state.users, pushToast],
+    [apiFetch, applyAuthSession, pushToast],
   );
 
-  const logout = useCallback(() => {
-    setSessionUserId(null);
-    setActivePage('home');
-    pushToast('You have been logged out.', 'info');
-  }, [pushToast]);
+  const logout = useCallback(async () => {
+    if (sessionToken) {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    }
+    clearSessionState();
+    pushToast('You have been logged out securely.', 'info');
+  }, [sessionToken, apiFetch, clearSessionState, pushToast]);
 
+  // --- User Actions (server validates ownership & authoritative pricing/math) ---
   const createAppointment = useCallback(
-    (input: CreateAppointmentInput): Appointment | null => {
+    async (input: CreateAppointmentInput): Promise<Appointment | null> => {
       if (!currentUser) {
         pushToast('Please log in before booking an appointment.', 'error');
         return null;
       }
-      const service = state.services.find((s) => s.id === input.serviceId);
-      const stylist = state.stylists.find((st) => st.id === input.stylistId);
-      if (!service || !stylist) {
-        pushToast('Selected service or stylist is unavailable.', 'error');
+      const res = await apiFetch<{ appointment: Appointment }>('/api/appointments', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) {
+        pushToast(res.error, 'error');
         return null;
       }
-      const addOn = input.catalogAddOnId
-        ? state.catalog.find((p) => p.id === input.catalogAddOnId)
-        : undefined;
-      const addOnPrice = addOn ? addOn.price : 0;
-      const totalAmount = input.servicePrice + addOnPrice;
-      const depositAmount = computeDeposit60(totalAmount);
-      const balanceAmount = computeBalance40(totalAmount);
-      const now = new Date().toISOString();
-
-      const appointment: Appointment = {
-        id: generateId('apt'),
-        userId: currentUser.id,
-        userName: currentUser.name,
-        userPhone: currentUser.phone || currentUser.email,
-        serviceId: service.id,
-        serviceName: service.name,
-        serviceCategory: service.category,
-        selectedTierLabel: input.selectedTierLabel,
-        servicePrice: input.servicePrice,
-        catalogAddOnId: addOn?.id,
-        catalogAddOnName: addOn?.name,
-        catalogAddOnPrice: addOnPrice,
-        stylistId: stylist.id,
-        stylistName: stylist.name,
-        date: input.date,
-        time: input.time,
-        totalAmount,
-        depositAmount,
-        balanceAmount,
-        amountPaidConfirmed: 0,
-        balanceDueDate: input.balanceDueDate || input.date,
-        notes: input.notes?.trim() || undefined,
-        status: 'pending',
-        paymentStatus: 'unpaid',
-        createdAt: now,
-        updatedAt: now,
-      };
-
+      const apt = res.data.appointment;
       setState((prev) => ({
         ...prev,
-        appointments: [appointment, ...prev.appointments],
+        appointments: [apt, ...prev.appointments],
         referrals: prev.referrals.map((r) =>
           r.referredUserId === currentUser.id ? { ...r, status: 'booked' } : r,
         ),
       }));
       pushToast('Appointment reserved! Complete your 60% upfront deposit to lock your slot.');
-      return appointment;
+      return apt;
     },
-    [currentUser, state.services, state.stylists, state.catalog, pushToast],
+    [currentUser, apiFetch, pushToast],
   );
 
   const requestReschedule = useCallback(
-    (appointmentId: string, newDate: string, newTime: string): boolean => {
-      if (!currentUser) return false;
+    async (appointmentId: string, newDate: string, newTime: string): Promise<boolean> => {
+      const res = await apiFetch<{ appointment: Appointment }>(
+        `/api/appointments/${encodeURIComponent(appointmentId)}/reschedule`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ newDate, newTime }),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
       setState((prev) => ({
         ...prev,
         appointments: prev.appointments.map((apt) =>
-          apt.id === appointmentId && (apt.userId === currentUser.id || isAdmin)
-            ? {
-                ...apt,
-                requestedDate: newDate,
-                requestedTime: newTime,
-                status: 'reschedule_requested',
-                updatedAt: new Date().toISOString(),
-              }
-            : apt,
+          apt.id === appointmentId ? res.data.appointment : apt,
         ),
       }));
       pushToast('Reschedule request sent for Admin confirmation.');
       return true;
     },
-    [currentUser, isAdmin, pushToast],
+    [apiFetch, pushToast],
   );
 
   const cancelAppointment = useCallback(
-    (appointmentId: string): boolean => {
-      if (!currentUser) return false;
+    async (appointmentId: string): Promise<boolean> => {
+      const res = await apiFetch<{ appointment: Appointment }>(
+        `/api/appointments/${encodeURIComponent(appointmentId)}/cancel`,
+        { method: 'PATCH' },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
       setState((prev) => ({
         ...prev,
         appointments: prev.appointments.map((apt) =>
-          apt.id === appointmentId && (apt.userId === currentUser.id || isAdmin)
-            ? {
-                ...apt,
-                status: 'cancelled',
-                updatedAt: new Date().toISOString(),
-              }
-            : apt,
+          apt.id === appointmentId ? res.data.appointment : apt,
         ),
       }));
-      pushToast('Appointment cancelled. If you made a payment, you can request a refund (5% fee applies).', 'info');
+      pushToast(
+        'Appointment cancelled. If you made a payment, you can request a refund (5% fee applies).',
+        'info',
+      );
       return true;
     },
-    [currentUser, isAdmin, pushToast],
+    [apiFetch, pushToast],
   );
 
   const updateBalanceDueDate = useCallback(
-    (appointmentId: string, dueDate: string): boolean => {
-      if (!currentUser) return false;
+    async (appointmentId: string, dueDate: string): Promise<boolean> => {
+      const res = await apiFetch<{ appointment: Appointment }>(
+        `/api/appointments/${encodeURIComponent(appointmentId)}/schedule-balance`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ dueDate }),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
       setState((prev) => ({
         ...prev,
         appointments: prev.appointments.map((apt) =>
-          apt.id === appointmentId && apt.userId === currentUser.id
-            ? { ...apt, balanceDueDate: dueDate, updatedAt: new Date().toISOString() }
-            : apt,
+          apt.id === appointmentId ? res.data.appointment : apt,
         ),
       }));
       pushToast('Balance payment date scheduled.');
       return true;
     },
-    [currentUser, pushToast],
+    [apiFetch, pushToast],
   );
 
   const submitPayment = useCallback(
-    (input: SubmitPaymentInput): PaymentRecord | null => {
-      if (!currentUser) return null;
-      const apt = state.appointments.find((a) => a.id === input.appointmentId);
-      if (!apt) {
-        pushToast('Appointment not found.', 'error');
+    async (input: SubmitPaymentInput): Promise<PaymentRecord | null> => {
+      const res = await apiFetch<{ payment: PaymentRecord; appointment: Appointment }>(
+        '/api/payments',
+        {
+          method: 'POST',
+          body: JSON.stringify(input),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
         return null;
       }
-      const payment: PaymentRecord = {
-        id: generateId('pay'),
-        appointmentId: apt.id,
-        serviceName: apt.serviceName,
-        userId: currentUser.id,
-        userName: currentUser.name,
-        type: input.type,
-        method: input.method,
-        amount: Math.round(input.amount),
-        reference: input.reference.trim().toUpperCase(),
-        transferSenderName: input.transferSenderName?.trim() || undefined,
-        receiptImage: input.receiptImage,
-        cardBrand: input.cardBrand,
-        cardLast4: input.cardLast4,
-        status: 'pending',
-        createdAt: new Date().toISOString(),
-      };
       setState((prev) => ({
         ...prev,
-        payments: [payment, ...prev.payments],
+        payments: [res.data.payment, ...prev.payments],
         appointments: prev.appointments.map((a) =>
-          a.id === apt.id
-            ? {
-                ...a,
-                paymentStatus: a.amountPaidConfirmed > 0 ? a.paymentStatus : 'deposit_pending',
-                updatedAt: new Date().toISOString(),
-              }
-            : a,
+          a.id === res.data.appointment.id ? res.data.appointment : a,
         ),
       }));
       pushToast('Payment submitted! Awaiting Admin confirmation.');
-      return payment;
+      return res.data.payment;
     },
-    [currentUser, state.appointments, pushToast],
+    [apiFetch, pushToast],
   );
 
   const requestRefund = useCallback(
-    (input: SubmitRefundInput): RefundRequest | null => {
-      if (!currentUser) return null;
-      const apt = state.appointments.find((a) => a.id === input.appointmentId);
-      if (!apt) {
-        pushToast('Appointment not found.', 'error');
+    async (input: SubmitRefundInput): Promise<RefundRequest | null> => {
+      const res = await apiFetch<{ refund: RefundRequest; appointment: Appointment }>(
+        '/api/refunds',
+        {
+          method: 'POST',
+          body: JSON.stringify(input),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
         return null;
       }
-      const confirmedTotal = state.payments
-        .filter((p) => p.appointmentId === apt.id && p.status === 'confirmed')
-        .reduce((sum, p) => sum + p.amount, 0);
-      const pendingOrConfirmed =
-        confirmedTotal > 0
-          ? confirmedTotal
-          : state.payments
-              .filter((p) => p.appointmentId === apt.id && p.status !== 'rejected')
-              .reduce((sum, p) => sum + p.amount, 0);
-      if (pendingOrConfirmed <= 0) {
-        pushToast('No payment found on this appointment to refund.', 'error');
-        return null;
-      }
-      const breakdown = computeRefundBreakdown(pendingOrConfirmed);
-      const refund: RefundRequest = {
-        id: generateId('rfd'),
-        appointmentId: apt.id,
-        serviceName: apt.serviceName,
-        userId: currentUser.id,
-        userName: currentUser.name,
-        grossPaid: breakdown.grossPaid,
-        refundFeePercent: 5,
-        refundFeeAmount: breakdown.refundFeeAmount,
-        netRefundAmount: breakdown.netRefundAmount,
-        reason: input.reason.trim(),
-        bankName: input.bankName.trim(),
-        accountNumber: input.accountNumber.trim(),
-        accountName: input.accountName.trim(),
-        status: 'pending',
-        createdAt: new Date().toISOString(),
-      };
       setState((prev) => ({
         ...prev,
-        refunds: [refund, ...prev.refunds],
+        refunds: [res.data.refund, ...prev.refunds],
         appointments: prev.appointments.map((a) =>
-          a.id === apt.id
-            ? { ...a, paymentStatus: 'refund_requested', updatedAt: new Date().toISOString() }
-            : a,
+          a.id === res.data.appointment.id ? res.data.appointment : a,
         ),
       }));
       pushToast('Refund request submitted with 5% fee calculated. Awaiting Admin confirmation.');
-      return refund;
+      return res.data.refund;
     },
-    [currentUser, state.appointments, state.payments, pushToast],
+    [apiFetch, pushToast],
   );
 
   const submitReview = useCallback(
-    (input: {
+    async (input: {
       serviceId: string;
       stylistId?: string;
       appointmentId?: string;
       rating: number;
       comment: string;
-    }): ServiceReview | null => {
-      if (!currentUser) return null;
-      const service = state.services.find((s) => s.id === input.serviceId);
-      if (!service) return null;
-      const stylist = input.stylistId
-        ? state.stylists.find((st) => st.id === input.stylistId)
-        : undefined;
-      const review: ServiceReview = {
-        id: generateId('rev'),
-        userId: currentUser.id,
-        userName: currentUser.name,
-        serviceId: service.id,
-        serviceName: service.name,
-        stylistId: stylist?.id,
-        stylistName: stylist?.name,
-        appointmentId: input.appointmentId,
-        rating: Math.min(5, Math.max(1, input.rating)),
-        comment: input.comment.trim(),
-        createdAt: new Date().toISOString(),
-      };
-      setState((prev) => {
-        const nextReviews = [review, ...prev.reviews];
-        const nextServices = prev.services.map((s) => {
-          if (s.id !== service.id) return s;
-          const totalScore = s.rating * s.reviewCount + review.rating;
-          const nextCount = s.reviewCount + 1;
-          return {
-            ...s,
-            rating: Number((totalScore / nextCount).toFixed(2)),
-            reviewCount: nextCount,
-          };
-        });
-        const nextStylists = prev.stylists.map((st) => {
-          if (!stylist || st.id !== stylist.id) return st;
-          const totalScore = st.rating * st.reviewCount + review.rating;
-          const nextCount = st.reviewCount + 1;
-          return {
-            ...st,
-            rating: Number((totalScore / nextCount).toFixed(2)),
-            reviewCount: nextCount,
-          };
-        });
-        return {
-          ...prev,
-          reviews: nextReviews,
-          services: nextServices,
-          stylists: nextStylists,
-        };
+    }): Promise<ServiceReview | null> => {
+      const res = await apiFetch<{
+        review: ServiceReview;
+        service: ServiceItem;
+        stylist?: Stylist;
+      }>('/api/reviews', {
+        method: 'POST',
+        body: JSON.stringify(input),
       });
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return null;
+      }
+      setState((prev) => ({
+        ...prev,
+        reviews: [res.data.review, ...prev.reviews],
+        services: prev.services.map((s) => (s.id === res.data.service.id ? res.data.service : s)),
+        stylists: res.data.stylist
+          ? prev.stylists.map((st) => (st.id === res.data.stylist!.id ? res.data.stylist! : st))
+          : prev.stylists,
+      }));
       pushToast('Thank you! Your service review is now live.');
-      return review;
+      return res.data.review;
     },
-    [currentUser, state.services, state.stylists, pushToast],
+    [apiFetch, pushToast],
   );
 
   const submitInquiry = useCallback(
-    (input: { name: string; contact: string; subject: string; message: string }): Inquiry => {
-      const inquiry: Inquiry = {
-        id: generateId('inq'),
-        userId: currentUser?.id,
-        name: input.name.trim(),
-        contact: input.contact.trim(),
-        subject: input.subject.trim(),
-        message: input.message.trim(),
-        status: 'open',
-        createdAt: new Date().toISOString(),
-      };
-      setState((prev) => ({ ...prev, inquiries: [inquiry, ...prev.inquiries] }));
+    async (input: {
+      name: string;
+      contact: string;
+      subject: string;
+      message: string;
+    }): Promise<Inquiry | null> => {
+      const res = await apiFetch<{ inquiry: Inquiry }>('/api/inquiries', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return null;
+      }
+      setState((prev) => ({ ...prev, inquiries: [res.data.inquiry, ...prev.inquiries] }));
       pushToast('Inquiry received! Our team will respond shortly.');
-      return inquiry;
+      return res.data.inquiry;
     },
-    [currentUser, pushToast],
+    [apiFetch, pushToast],
   );
 
-  // Admin actions
+  // --- Admin Actions (enforced server-side by requireAdmin) ---
   const adminConfirmPayment = useCallback(
-    (paymentId: string, decision: 'confirmed' | 'rejected', note?: string) => {
-      if (!isAdmin) return;
-      setState((prev) => {
-        const target = prev.payments.find((p) => p.id === paymentId);
-        if (!target) return prev;
-        const nextPayments = prev.payments.map((p) =>
-          p.id === paymentId
-            ? {
-                ...p,
-                status: decision,
-                adminNote: note?.trim() || undefined,
-                confirmedAt: new Date().toISOString(),
-              }
-            : p,
-        );
-        const confirmedSum = nextPayments
-          .filter((p) => p.appointmentId === target.appointmentId && p.status === 'confirmed')
-          .reduce((sum, p) => sum + p.amount, 0);
-        const nextAppointments = prev.appointments.map((apt): Appointment => {
-          if (apt.id !== target.appointmentId) return apt;
-          if (decision === 'rejected') {
-            return {
-              ...apt,
-              paymentStatus: confirmedSum > 0 ? apt.paymentStatus : 'unpaid',
-              updatedAt: new Date().toISOString(),
-            };
-          }
-          const isFull = confirmedSum >= apt.totalAmount;
-          return {
-            ...apt,
-            amountPaidConfirmed: confirmedSum,
-            paymentStatus: isFull ? 'fully_paid' : 'deposit_confirmed',
-            status: apt.status === 'pending' ? 'confirmed' : apt.status,
-            updatedAt: new Date().toISOString(),
-          };
-        });
-        return { ...prev, payments: nextPayments, appointments: nextAppointments };
-      });
-      pushToast(decision === 'confirmed' ? 'Payment confirmed & booking updated.' : 'Payment marked rejected.');
+    async (
+      paymentId: string,
+      decision: 'confirmed' | 'rejected',
+      note?: string,
+    ): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const res = await apiFetch<{ payment: PaymentRecord; appointment?: Appointment }>(
+        `/api/admin/payments/${encodeURIComponent(paymentId)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ decision, note }),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
+      setState((prev) => ({
+        ...prev,
+        payments: prev.payments.map((p) => (p.id === paymentId ? res.data.payment : p)),
+        appointments: res.data.appointment
+          ? prev.appointments.map((apt) =>
+              apt.id === res.data.appointment!.id ? res.data.appointment! : apt,
+            )
+          : prev.appointments,
+      }));
+      pushToast(
+        decision === 'confirmed' ? 'Payment confirmed & booking updated.' : 'Payment marked rejected.',
+      );
+      return true;
     },
-    [isAdmin, pushToast],
+    [isAdmin, apiFetch, pushToast],
   );
 
   const adminConfirmAppointment = useCallback(
-    (appointmentId: string, decision: 'confirmed' | 'completed' | 'cancelled') => {
-      if (!isAdmin) return;
+    async (
+      appointmentId: string,
+      decision: 'confirmed' | 'completed' | 'cancelled',
+    ): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const res = await apiFetch<{ appointment: Appointment }>(
+        `/api/admin/appointments/${encodeURIComponent(appointmentId)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ decision }),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
+      const updated = res.data.appointment;
       setState((prev) => {
-        const apt = prev.appointments.find((a) => a.id === appointmentId);
+        const previous = prev.appointments.find((a) => a.id === appointmentId);
         return {
           ...prev,
-          appointments: prev.appointments.map((a) =>
-            a.id === appointmentId
-              ? { ...a, status: decision, updatedAt: new Date().toISOString() }
-              : a,
-          ),
+          appointments: prev.appointments.map((a) => (a.id === appointmentId ? updated : a)),
           stylists:
-            decision === 'completed' && apt && apt.status !== 'completed'
+            decision === 'completed' && previous && previous.status !== 'completed'
               ? prev.stylists.map((st) =>
-                  st.id === apt.stylistId ? { ...st, completedJobs: st.completedJobs + 1 } : st,
+                  st.id === updated.stylistId
+                    ? { ...st, completedJobs: st.completedJobs + 1 }
+                    : st,
                 )
               : prev.stylists,
         };
       });
       pushToast(`Appointment marked ${decision}.`);
+      return true;
     },
-    [isAdmin, pushToast],
+    [isAdmin, apiFetch, pushToast],
   );
 
   const adminConfirmReschedule = useCallback(
-    (appointmentId: string, approve: boolean) => {
-      if (!isAdmin) return;
+    async (appointmentId: string, approve: boolean): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const res = await apiFetch<{ appointment: Appointment }>(
+        `/api/admin/appointments/${encodeURIComponent(appointmentId)}/reschedule`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ approve }),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
       setState((prev) => ({
         ...prev,
-        appointments: prev.appointments.map((apt) => {
-          if (apt.id !== appointmentId) return apt;
-          if (approve && apt.requestedDate && apt.requestedTime) {
-            return {
-              ...apt,
-              date: apt.requestedDate,
-              time: apt.requestedTime,
-              requestedDate: undefined,
-              requestedTime: undefined,
-              status: 'confirmed',
-              updatedAt: new Date().toISOString(),
-            };
-          }
-          return {
-            ...apt,
-            requestedDate: undefined,
-            requestedTime: undefined,
-            status: 'confirmed',
-            updatedAt: new Date().toISOString(),
-          };
-        }),
+        appointments: prev.appointments.map((apt) =>
+          apt.id === appointmentId ? res.data.appointment : apt,
+        ),
       }));
-      pushToast(approve ? 'Reschedule confirmed with new slot.' : 'Reschedule request declined; original slot kept.');
+      pushToast(
+        approve ? 'Reschedule confirmed with new slot.' : 'Reschedule request declined; original slot kept.',
+      );
+      return true;
     },
-    [isAdmin, pushToast],
+    [isAdmin, apiFetch, pushToast],
   );
 
   const adminConfirmRefund = useCallback(
-    (refundId: string, decision: 'confirmed' | 'rejected', note?: string) => {
-      if (!isAdmin) return;
-      setState((prev) => {
-        const target = prev.refunds.find((r) => r.id === refundId);
-        if (!target) return prev;
-        return {
-          ...prev,
-          refunds: prev.refunds.map((r) =>
-            r.id === refundId
-              ? {
-                  ...r,
-                  status: decision,
-                  adminNote: note?.trim() || undefined,
-                  confirmedAt: new Date().toISOString(),
-                }
-              : r,
-          ),
-          appointments: prev.appointments.map((a) =>
-            a.id === target.appointmentId
-              ? {
-                  ...a,
-                  paymentStatus: decision === 'confirmed' ? 'refunded' : 'deposit_confirmed',
-                  status: decision === 'confirmed' ? 'cancelled' : a.status,
-                  updatedAt: new Date().toISOString(),
-                }
-              : a,
-          ),
-        };
-      });
-      pushToast(decision === 'confirmed' ? 'Refund confirmed (5% fee retained).' : 'Refund request rejected.');
+    async (
+      refundId: string,
+      decision: 'confirmed' | 'rejected',
+      note?: string,
+    ): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const res = await apiFetch<{ refund: RefundRequest; appointment?: Appointment }>(
+        `/api/admin/refunds/${encodeURIComponent(refundId)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ decision, note }),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
+      setState((prev) => ({
+        ...prev,
+        refunds: prev.refunds.map((r) => (r.id === refundId ? res.data.refund : r)),
+        appointments: res.data.appointment
+          ? prev.appointments.map((a) =>
+              a.id === res.data.appointment!.id ? res.data.appointment! : a,
+            )
+          : prev.appointments,
+      }));
+      pushToast(
+        decision === 'confirmed'
+          ? 'Refund confirmed (5% fee retained).'
+          : 'Refund request rejected.',
+      );
+      return true;
     },
-    [isAdmin, pushToast],
+    [isAdmin, apiFetch, pushToast],
   );
 
   const adminSaveService = useCallback(
-    (service: Omit<ServiceItem, 'id' | 'rating' | 'reviewCount'> & { id?: string }) => {
-      if (!isAdmin) return;
-      setState((prev) => {
-        if (service.id) {
-          return {
-            ...prev,
-            services: prev.services.map((s) =>
-              s.id === service.id ? { ...s, ...service, id: s.id } : s,
-            ),
-          };
-        }
-        const created: ServiceItem = {
-          ...service,
-          id: generateId('svc'),
-          rating: 5.0,
-          reviewCount: 0,
-        };
-        return { ...prev, services: [created, ...prev.services] };
-      });
-      pushToast(service.id ? 'Service & pricing updated.' : 'New service added to Jane’s World.');
+    async (
+      service: Omit<ServiceItem, 'id' | 'rating' | 'reviewCount'> & { id?: string },
+    ): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const isEdit = Boolean(service.id);
+      const res = await apiFetch<{ service: ServiceItem }>(
+        isEdit ? `/api/admin/services/${encodeURIComponent(service.id!)}` : '/api/admin/services',
+        {
+          method: isEdit ? 'PUT' : 'POST',
+          body: JSON.stringify(service),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
+      setState((prev) => ({
+        ...prev,
+        services: isEdit
+          ? prev.services.map((s) => (s.id === res.data.service.id ? res.data.service : s))
+          : [res.data.service, ...prev.services],
+      }));
+      pushToast(isEdit ? 'Service & pricing updated.' : 'New service added to Jane’s World.');
+      return true;
     },
-    [isAdmin, pushToast],
+    [isAdmin, apiFetch, pushToast],
   );
 
   const adminDeleteService = useCallback(
-    (serviceId: string) => {
-      if (!isAdmin) return;
+    async (serviceId: string): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const res = await apiFetch<{ ok: boolean }>(
+        `/api/admin/services/${encodeURIComponent(serviceId)}`,
+        { method: 'DELETE' },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
       setState((prev) => ({
         ...prev,
         services: prev.services.filter((s) => s.id !== serviceId),
       }));
       pushToast('Service removed.', 'info');
+      return true;
     },
-    [isAdmin, pushToast],
+    [isAdmin, apiFetch, pushToast],
   );
 
   const adminSaveCatalogProduct = useCallback(
-    (product: Omit<CatalogProduct, 'id'> & { id?: string }) => {
-      if (!isAdmin) return;
-      setState((prev) => {
-        if (product.id) {
-          return {
-            ...prev,
-            catalog: prev.catalog.map((p) =>
-              p.id === product.id ? { ...p, ...product, id: p.id } : p,
-            ),
-          };
-        }
-        const created: CatalogProduct = {
-          ...product,
-          id: generateId('cat'),
-        };
-        return { ...prev, catalog: [created, ...prev.catalog] };
-      });
-      pushToast(product.id ? 'Catalog product updated.' : 'New hair/product added to catalog.');
+    async (product: Omit<CatalogProduct, 'id'> & { id?: string }): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const isEdit = Boolean(product.id);
+      const res = await apiFetch<{ product: CatalogProduct }>(
+        isEdit ? `/api/admin/catalog/${encodeURIComponent(product.id!)}` : '/api/admin/catalog',
+        {
+          method: isEdit ? 'PUT' : 'POST',
+          body: JSON.stringify(product),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
+      setState((prev) => ({
+        ...prev,
+        catalog: isEdit
+          ? prev.catalog.map((p) => (p.id === res.data.product.id ? res.data.product : p))
+          : [res.data.product, ...prev.catalog],
+      }));
+      pushToast(isEdit ? 'Catalog product updated.' : 'New hair/product added to catalog.');
+      return true;
     },
-    [isAdmin, pushToast],
+    [isAdmin, apiFetch, pushToast],
   );
 
   const adminDeleteCatalogProduct = useCallback(
-    (productId: string) => {
-      if (!isAdmin) return;
+    async (productId: string): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const res = await apiFetch<{ ok: boolean }>(
+        `/api/admin/catalog/${encodeURIComponent(productId)}`,
+        { method: 'DELETE' },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
       setState((prev) => ({
         ...prev,
         catalog: prev.catalog.filter((p) => p.id !== productId),
       }));
       pushToast('Catalog item removed.', 'info');
+      return true;
     },
-    [isAdmin, pushToast],
+    [isAdmin, apiFetch, pushToast],
   );
 
   const adminSaveStylist = useCallback(
-    (stylist: Omit<Stylist, 'id' | 'rating' | 'reviewCount' | 'completedJobs'> & { id?: string }) => {
-      if (!isAdmin) return;
-      setState((prev) => {
-        if (stylist.id) {
-          return {
-            ...prev,
-            stylists: prev.stylists.map((st) =>
-              st.id === stylist.id ? { ...st, ...stylist, id: st.id } : st,
-            ),
-          };
-        }
-        const created: Stylist = {
-          ...stylist,
-          id: generateId('sty'),
-          rating: 5.0,
-          reviewCount: 0,
-          completedJobs: 0,
-        };
-        return { ...prev, stylists: [...prev.stylists, created] };
-      });
-      pushToast(stylist.id ? 'Stylist profile updated.' : 'New stylist added to the team!');
+    async (
+      stylist: Omit<Stylist, 'id' | 'rating' | 'reviewCount' | 'completedJobs'> & { id?: string },
+    ): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const isEdit = Boolean(stylist.id);
+      const res = await apiFetch<{ stylist: Stylist }>(
+        isEdit ? `/api/admin/stylists/${encodeURIComponent(stylist.id!)}` : '/api/admin/stylists',
+        {
+          method: isEdit ? 'PUT' : 'POST',
+          body: JSON.stringify(stylist),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
+      setState((prev) => ({
+        ...prev,
+        stylists: isEdit
+          ? prev.stylists.map((st) => (st.id === res.data.stylist.id ? res.data.stylist : st))
+          : [...prev.stylists, res.data.stylist],
+      }));
+      pushToast(isEdit ? 'Stylist profile updated.' : 'New stylist added to the team!');
+      return true;
     },
-    [isAdmin, pushToast],
+    [isAdmin, apiFetch, pushToast],
   );
 
   const adminResolveInquiry = useCallback(
-    (inquiryId: string, reply: string) => {
-      if (!isAdmin) return;
+    async (inquiryId: string, reply: string): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const res = await apiFetch<{ inquiry: Inquiry }>(
+        `/api/admin/inquiries/${encodeURIComponent(inquiryId)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ reply }),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
       setState((prev) => ({
         ...prev,
-        inquiries: prev.inquiries.map((inq) =>
-          inq.id === inquiryId ? { ...inq, status: 'resolved', adminReply: reply.trim() } : inq,
-        ),
+        inquiries: prev.inquiries.map((inq) => (inq.id === inquiryId ? res.data.inquiry : inq)),
       }));
       pushToast('Inquiry marked resolved.');
+      return true;
     },
-    [isAdmin, pushToast],
+    [isAdmin, apiFetch, pushToast],
   );
 
   const adminDeleteReview = useCallback(
-    (reviewId: string) => {
-      if (!isAdmin) return;
+    async (reviewId: string): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const res = await apiFetch<{ ok: boolean }>(
+        `/api/admin/reviews/${encodeURIComponent(reviewId)}`,
+        { method: 'DELETE' },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return false;
+      }
       setState((prev) => ({
         ...prev,
         reviews: prev.reviews.filter((r) => r.id !== reviewId),
       }));
       pushToast('Review removed.', 'info');
+      return true;
     },
-    [isAdmin, pushToast],
+    [isAdmin, apiFetch, pushToast],
   );
 
   const getRecommendedStylist = useCallback(
@@ -1075,12 +1078,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     capturedRefCode,
     currentUser,
     isAdmin,
+    adminStatus,
+    refreshAdminStatus,
+    setupAdmin,
     loginUser,
-    loginWithPhoneOtp,
+    sendPhoneOtp,
+    verifyPhoneOtp,
     loginWithGoogle,
     registerUser,
     loginAdmin,
     logout,
+    verificationNotice,
+    dismissVerificationNotice,
+    verifyEmailToken,
+    resendVerificationEmail,
     users: state.users,
     services: state.services,
     catalog: state.catalog,

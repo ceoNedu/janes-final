@@ -1,19 +1,17 @@
-import {
+import type {
   CatalogProduct,
   Inquiry,
   ServiceItem,
   ServiceReview,
   Stylist,
-  UserAccount,
-} from '../types';
-import { simpleHash } from '../utils/format';
+} from '../types.ts';
 
 // Verified Pexels real human photography URLs (no AI-generated images).
 export const PHOTOS = {
   heroSalon:
     'https://images.pexels.com/photos/7755536/pexels-photo-7755536.jpeg?auto=compress&cs=tinysrgb&w=1400',
   authStudio:
-    'https://images.pexels.com/photos/15420320/pexels-photo-15420320.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/705255/pexels-photo-705255.jpeg?auto=compress&cs=tinysrgb&w=1200',
   wigInstall:
     'https://images.pexels.com/photos/6923241/pexels-photo-6923241.jpeg?auto=compress&cs=tinysrgb&w=900',
   knotlessWithAttach:
@@ -44,6 +42,8 @@ export const PHOTOS = {
     'https://images.pexels.com/photos/7440140/pexels-photo-7440140.jpeg?auto=compress&cs=tinysrgb&w=900',
   salonInterior:
     'https://images.pexels.com/photos/13068377/pexels-photo-13068377.jpeg?auto=compress&cs=tinysrgb&w=900',
+  salonFullInterior:
+    'https://images.pexels.com/photos/705255/pexels-photo-705255.jpeg?auto=compress&cs=tinysrgb&w=1200',
   salonChairs:
     'https://images.pexels.com/photos/7750137/pexels-photo-7750137.jpeg?auto=compress&cs=tinysrgb&w=900',
   stylistJane:
@@ -73,21 +73,6 @@ export const STUDIO_CONTACT = {
   whatsapp: '2348095550142',
   hours: 'Mon – Sat: 8:30 AM – 7:30 PM · Sun: 1:00 PM – 6:30 PM',
 };
-
-export const SEED_USERS: UserAccount[] = [
-  {
-    id: 'admin_jane',
-    name: 'Jane Okafor (Admin)',
-    email: 'admin@janesworld.ng',
-    phone: '08095550142',
-    passwordHash: simpleHash('JaneAdmin2026!'),
-    role: 'admin',
-    authMethod: 'email',
-    referralCode: 'JW-JANE0001',
-    joinedAt: '2025-01-10T09:00:00.000Z',
-    avatarUrl: PHOTOS.stylistJane,
-  },
-];
 
 export const SEED_SERVICES: ServiceItem[] = [
   {

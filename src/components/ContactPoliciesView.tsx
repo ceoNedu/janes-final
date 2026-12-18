@@ -11,17 +11,19 @@ export function ContactPoliciesView() {
   const [message, setMessage] = useState('');
   const [openPolicy, setOpenPolicy] = useState<number>(0);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !contact.trim() || !message.trim()) return;
-    submitInquiry({
+    const created = await submitInquiry({
       name,
       contact,
       subject: subject || 'General Studio Inquiry',
       message,
     });
-    setSubject('');
-    setMessage('');
+    if (created) {
+      setSubject('');
+      setMessage('');
+    }
   };
 
   return (

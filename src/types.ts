@@ -14,6 +14,18 @@ export interface UserAccount {
   referredByCode?: string;
   avatarUrl?: string;
   joinedAt: string;
+  emailVerified?: boolean;
+  emailVerificationTokenHash?: string;
+  emailVerificationExpiresAt?: number;
+}
+
+export interface EmailVerificationNotice {
+  sent: boolean;
+  mode: 'sent' | 'preview';
+  to: string;
+  subject: string;
+  message: string;
+  verifyUrl?: string;
 }
 
 export type ServiceCategory =

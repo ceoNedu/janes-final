@@ -21,6 +21,7 @@ import {
   formatDateShort,
   formatNaira,
   formatPriceRange,
+  isValidImageUrl,
   paginate,
 } from '../utils/format';
 import { StudioImage } from './StudioImage';
@@ -226,11 +227,11 @@ export function AdminDashboard() {
     setSvcFeatured(svc.featured);
   };
 
-  const handleServiceSubmit = (e: React.FormEvent) => {
+  const handleServiceSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const min = Math.max(0, Number(svcPriceMin) || 0);
     const max = Math.max(min, Number(svcPriceMax) || min);
-    adminSaveService({
+    const ok = await adminSaveService({
       id: editingServiceId,
       name: svcName.trim(),
       category: svcCategory,
@@ -242,7 +243,7 @@ export function AdminDashboard() {
       featured: svcFeatured,
       active: true,
     });
-    resetServiceForm();
+    if (ok) resetServiceForm();
   };
 
   const resetProductForm = () => {
@@ -267,9 +268,9 @@ export function AdminDashboard() {
     setProdImage(prod.imageUrl);
   };
 
-  const handleProductSubmit = (e: React.FormEvent) => {
+  const handleProductSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    adminSaveCatalogProduct({
+    const ok = await adminSaveCatalogProduct({
       id: editingProductId,
       name: prodName.trim(),
       category: prodCategory,
@@ -280,7 +281,7 @@ export function AdminDashboard() {
       imageUrl: prodImage.trim() || PHOTOS.longWavyHair,
       featured: true,
     });
-    resetProductForm();
+    if (ok) resetProductForm();
   };
 
   const resetStylistForm = () => {
@@ -311,10 +312,10 @@ export function AdminDashboard() {
     );
   };
 
-  const handleStylistSubmit = (e: React.FormEvent) => {
+  const handleStylistSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!styName.trim()) return;
-    adminSaveStylist({
+    const ok = await adminSaveStylist({
       id: editingStylistId,
       name: styName.trim(),
       title: styTitle.trim(),
@@ -325,7 +326,7 @@ export function AdminDashboard() {
       recommended: styRecommended,
       active: true,
     });
-    resetStylistForm();
+    if (ok) resetStylistForm();
   };
 
   const navItems: {
@@ -653,7 +654,7 @@ export function AdminDashboard() {
                         </div>
                       </div>
 
-                      {pay.receiptImage && (
+                      {pay.receiptImage && isValidImageUrl(pay.receiptImage) && (
                         <img
                           src={pay.receiptImage}
                           alt={`Transfer receipt from ${pay.userName}`}

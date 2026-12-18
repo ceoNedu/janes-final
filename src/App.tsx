@@ -10,6 +10,7 @@ import { AuthGate } from './components/AuthGate';
 import { BookingView } from './components/BookingView';
 import { CatalogView } from './components/CatalogView';
 import { ContactPoliciesView } from './components/ContactPoliciesView';
+import { EmailVerificationBanner } from './components/EmailVerificationBanner';
 import { Footer } from './components/Footer';
 import { HomeDashboard } from './components/HomeDashboard';
 import { Navbar } from './components/Navbar';
@@ -34,6 +35,7 @@ function StudioShell() {
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#231714]">
       <Navbar />
+      <EmailVerificationBanner />
       <main className="flex-1">
         {activePage === 'home' && <HomeDashboard />}
         {activePage === 'services' && <ServicesView />}

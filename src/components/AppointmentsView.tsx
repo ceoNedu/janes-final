@@ -4,6 +4,7 @@ import { TIME_SLOTS } from '../data/seedData';
 import { useApp } from '../store/AppContext';
 import { Appointment } from '../types';
 import { formatDateShort, formatNaira, getTodayISO } from '../utils/format';
+import { DateTimeCalendarPicker } from './DateTimeCalendarPicker';
 
 type FilterTab = 'all' | 'active' | 'completed' | 'cancelled';
 
@@ -63,26 +64,30 @@ export function AppointmentsView() {
     });
   }, [myAppointments, tab]);
 
-  const handleRescheduleSubmit = (e: React.FormEvent) => {
+  const handleRescheduleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rescheduleTarget) return;
-    requestReschedule(rescheduleTarget.id, newDate, newTime);
-    setRescheduleTarget(null);
+    const ok = await requestReschedule(rescheduleTarget.id, newDate, newTime);
+    if (ok) {
+      setRescheduleTarget(null);
+    }
   };
 
-  const handleReviewSubmit = (e: React.FormEvent) => {
+  const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewTarget || !comment.trim()) return;
-    submitReview({
+    const created = await submitReview({
       serviceId: reviewTarget.serviceId,
       stylistId: reviewTarget.stylistId,
       appointmentId: reviewTarget.id,
       rating,
       comment,
     });
-    setReviewTarget(null);
-    setComment('');
-    setRating(5);
+    if (created) {
+      setReviewTarget(null);
+      setComment('');
+      setRating(5);
+    }
   };
 
   return (
@@ -287,7 +292,7 @@ export function AppointmentsView() {
         >
           <form
             onSubmit={handleRescheduleSubmit}
-            className="w-full max-w-md bg-white rounded-xl border border-[#E8E0DC] p-6 space-y-5 shadow-xl"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-xl border border-[#E8E0DC] p-6 space-y-5 shadow-xl"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -308,37 +313,13 @@ export function AppointmentsView() {
               </button>
             </div>
 
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-[#231714] mb-1.5">
-                  New Preferred Date
-                </label>
-                <input
-                  type="date"
-                  required
-                  min={getTodayISO()}
-                  value={newDate}
-                  onChange={(e) => setNewDate(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#231714] mb-1.5">
-                  New Preferred Time
-                </label>
-                <select
-                  value={newTime}
-                  onChange={(e) => setNewTime(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm bg-white"
-                >
-                  {TIME_SLOTS.map((slot) => (
-                    <option key={slot} value={slot}>
-                      {slot}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+            <DateTimeCalendarPicker
+              date={newDate}
+              time={newTime}
+              onDateChange={setNewDate}
+              onTimeChange={setNewTime}
+              compact
+            />
 
             <div className="flex items-center justify-end gap-3 pt-2">
               <button

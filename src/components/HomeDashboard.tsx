@@ -109,11 +109,11 @@ export function HomeDashboard() {
               <div className="col-span-5 flex flex-col gap-3.5 sm:gap-4">
                 <div className="flex-1 min-h-0">
                   <StudioImage
-                    src={PHOTOS.maleHaircut}
-                    alt="Barber performing clean men's fade haircut"
+                    src={PHOTOS.salonFullInterior}
+                    alt="Warm modern interior of Jane's World hair and grooming studio"
                     containerClassName="w-full h-full rounded-2xl min-h-[160px]"
-                    priceLabel="₦3,000"
-                    subLabel="Men's Cuts"
+                    priceLabel="Modern Interior"
+                    subLabel="Inside the Studio"
                   />
                 </div>
                 <div className="flex-1 min-h-0">
@@ -255,8 +255,8 @@ export function HomeDashboard() {
           >
             <div className="absolute inset-0">
               <StudioImage
-                src={PHOTOS.fadeRear}
-                alt="Men's and kids' precision barbering lounge"
+                src={PHOTOS.salonInterior}
+                alt="Bright modern interior chairs and mirrors at Jane's World unisex salon"
                 containerClassName="w-full h-full"
                 className="group-hover:scale-[1.04]"
               />

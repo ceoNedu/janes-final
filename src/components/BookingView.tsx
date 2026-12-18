@@ -10,6 +10,7 @@ import {
   formatPriceRange,
   getTodayISO,
 } from '../utils/format';
+import { DateTimeCalendarPicker } from './DateTimeCalendarPicker';
 import { StudioImage } from './StudioImage';
 
 export function BookingView() {
@@ -89,22 +90,36 @@ export function BookingView() {
     );
   }, [appointments, stylistId, date]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const busyDates = useMemo(() => {
+    return new Set(
+      appointments
+        .filter((a) => a.stylistId === stylistId && a.status !== 'cancelled')
+        .map((a) => a.date),
+    );
+  }, [appointments, stylistId]);
+
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedService || !stylistId) return;
-    const created = createAppointment({
-      serviceId: selectedService.id,
-      selectedTierLabel,
-      servicePrice,
-      catalogAddOnId: selectedAddOn?.id,
-      stylistId,
-      date,
-      time,
-      balanceDueDate,
-      notes,
-    });
-    if (created) {
-      navigate('payments');
+    if (!selectedService || !stylistId || submitting) return;
+    setSubmitting(true);
+    try {
+      const created = await createAppointment({
+        serviceId: selectedService.id,
+        tierIndex,
+        catalogAddOnId: selectedAddOn?.id,
+        stylistId,
+        date,
+        time,
+        balanceDueDate,
+        notes,
+      });
+      if (created) {
+        navigate('payments');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -283,27 +298,29 @@ export function BookingView() {
           </section>
 
           {/* Step 3: Schedule Date & Time */}
-          <section className="space-y-4 pt-6 border-t border-[#E8E0DC]">
-            <h2 className="font-display text-xl font-bold text-[#231714]">
-              03. Choose Date &amp; Time
-            </h2>
-            <div className="grid sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-[#231714] mb-1.5">
-                  Appointment Date
-                </label>
-                <input
-                  type="date"
-                  required
-                  min={getTodayISO()}
-                  value={date}
-                  onChange={(e) => {
-                    setDate(e.target.value);
-                    if (balanceDueDate < e.target.value) setBalanceDueDate(e.target.value);
-                  }}
-                  className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm tabular-nums text-[#231714]"
-                />
-              </div>
+          <section className="space-y-5 pt-6 border-t border-[#E8E0DC]">
+            <div>
+              <h2 className="font-display text-xl font-bold text-[#231714]">
+                03. Choose Date &amp; Time
+              </h2>
+              <p className="mt-1 text-xs text-[#665550]">
+                Pick a day on the calendar or enter any exact date and time you prefer.
+              </p>
+            </div>
+
+            <DateTimeCalendarPicker
+              date={date}
+              time={time}
+              onDateChange={(nextDate) => {
+                setDate(nextDate);
+                if (balanceDueDate < nextDate) setBalanceDueDate(nextDate);
+              }}
+              onTimeChange={setTime}
+              takenTimesForDate={takenSlots}
+              busyDates={busyDates}
+            />
+
+            <div className="grid sm:grid-cols-2 gap-4 pt-2">
               <div>
                 <label className="block text-xs font-semibold text-[#231714] mb-1.5">
                   Schedule 40% Balance Payment Date
@@ -317,34 +334,11 @@ export function BookingView() {
                   className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm tabular-nums text-[#231714]"
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#231714] mb-2">
-                Available Time Slots
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {TIME_SLOTS.map((slot) => {
-                  const taken = takenSlots.has(slot);
-                  const selected = time === slot && !taken;
-                  return (
-                    <button
-                      key={slot}
-                      type="button"
-                      disabled={taken}
-                      onClick={() => setTime(slot)}
-                      className={`py-2.5 px-3 rounded-lg border text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
-                        taken
-                          ? 'border-[#F0EAE7] bg-[#FAF7F5] text-[#B5A7A2] line-through cursor-not-allowed'
-                          : selected
-                            ? 'border-[#231714] bg-[#231714] text-white'
-                            : 'border-[#E8E0DC] bg-white text-[#231714] hover:border-[#231714]'
-                      }`}
-                    >
-                      {slot}
-                    </button>
-                  );
-                })}
+              <div className="flex items-end">
+                <p className="text-xs text-[#665550] bg-[#FAF7F5] border border-[#E8E0DC] rounded-lg px-3.5 py-2.5 w-full tabular-nums">
+                  Your selected slot: <strong className="text-[#231714]">{date}</strong> at{' '}
+                  <strong className="text-[#231714]">{time}</strong>
+                </p>
               </div>
             </div>
 
@@ -423,9 +417,10 @@ export function BookingView() {
 
           <button
             type="submit"
-            className="w-full py-3 px-4 rounded-lg bg-[#E04843] hover:bg-[#C53631] text-white text-sm font-semibold transition-colors"
+            disabled={submitting}
+            className="w-full py-3 px-4 rounded-lg bg-[#E04843] hover:bg-[#C53631] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
           >
-            Reserve Slot &amp; Pay 60% Deposit
+            {submitting ? 'Reserving slot...' : 'Reserve Slot & Pay 60% Deposit'}
           </button>
 
           <p className="text-[11px] text-[#665550] leading-relaxed">

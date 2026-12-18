@@ -50,8 +50,14 @@ export function formatDateShort(isoOrDate: string): string {
   });
 }
 
+function randomUint32(): number {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return buf[0];
+}
+
 export function generateId(prefix: string): string {
-  const rand = Math.random().toString(36).slice(2, 8);
+  const rand = randomUint32().toString(36).slice(0, 6);
   return `${prefix}_${Date.now().toString(36)}_${rand}`;
 }
 
@@ -61,17 +67,8 @@ export function generateReferralCode(name: string): string {
     .toUpperCase()
     .slice(0, 4)
     .padEnd(4, 'J');
-  const digits = Math.floor(1000 + Math.random() * 9000);
+  const digits = 1000 + (randomUint32() % 9000);
   return `JW-${letters}${digits}`;
-}
-
-export function simpleHash(input: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return `h_${(h >>> 0).toString(16)}`;
 }
 
 export function paginate<T>(items: T[], page: number, pageSize: number): {
@@ -143,9 +140,14 @@ export function getTodayISO(): string {
 
 export function isValidImageUrl(url: string): boolean {
   const trimmed = url.trim();
-  return (
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('data:image/')
-  );
+  if (!trimmed) return false;
+  if (trimmed.startsWith('data:image/')) {
+    return /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed) && trimmed.length <= 650_000;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
 }

@@ -11,6 +11,7 @@ export function AccountReferralsView() {
     referrals,
     reviews,
     submitReview,
+    resendVerificationEmail,
     pushToast,
     navigate,
   } = useApp();
@@ -67,12 +68,14 @@ export function AccountReferralsView() {
     copyText(inviteUrl, 'Invite link');
   };
 
-  const handleReviewSubmit = (e: React.FormEvent) => {
+  const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!serviceId || !comment.trim()) return;
-    submitReview({ serviceId, stylistId, rating, comment });
-    setComment('');
-    setRating(5);
+    const created = await submitReview({ serviceId, stylistId, rating, comment });
+    if (created) {
+      setComment('');
+      setRating(5);
+    }
   };
 
   if (!currentUser) return null;
@@ -84,9 +87,24 @@ export function AccountReferralsView() {
           <h1 className="font-display text-4xl font-bold text-[#231714] tracking-tight">
             Account &amp; Referrals
           </h1>
-          <p className="mt-1.5 text-[15px] text-[#665550]">
-            Signed in as <strong className="text-[#231714]">{currentUser.name}</strong> ·{' '}
-            {currentUser.email || currentUser.phone}
+          <p className="mt-1.5 text-[15px] text-[#665550] flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>
+              Signed in as <strong className="text-[#231714]">{currentUser.name}</strong> ·{' '}
+              {currentUser.email || currentUser.phone}
+            </span>
+            {currentUser.email && currentUser.role !== 'admin' && (
+              currentUser.emailVerified ? (
+                <span className="text-xs font-semibold text-[#0F766E]">Email Verified</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void resendVerificationEmail()}
+                  className="text-xs font-semibold text-[#C53631] hover:underline"
+                >
+                  Verify Email (Resend link)
+                </button>
+              )
+            )}
           </p>
         </div>
         <button

@@ -9,6 +9,7 @@ import {
   formatDateShort,
   formatNaira,
   getTodayISO,
+  isValidImageUrl,
 } from '../utils/format';
 
 type PayTab = 'make' | 'schedule' | 'refund';
@@ -116,7 +117,7 @@ export function PaymentsRefundsView() {
     }
   };
 
-  const handlePaymentSubmit = (e: React.FormEvent) => {
+  const handlePaymentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedApt || computedAmount <= 0) return;
 
@@ -125,17 +126,18 @@ export function PaymentsRefundsView() {
         pushToast('Please enter your transfer reference or sender alert ID.', 'error');
         return;
       }
-      submitPayment({
+      const created = await submitPayment({
         appointmentId: selectedApt.id,
         type: paymentType,
         method: 'bank_transfer',
-        amount: computedAmount,
         reference: transferRef.trim(),
         transferSenderName: senderName,
         receiptImage: receiptData || undefined,
       });
-      setTransferRef('');
-      setReceiptData('');
+      if (created) {
+        setTransferRef('');
+        setReceiptData('');
+      }
     } else {
       const digits = cardNumber.replace(/\D/g, '');
       if (digits.length < 12) {
@@ -145,43 +147,46 @@ export function PaymentsRefundsView() {
       const brand = digits.startsWith('4') ? 'Visa' : digits.startsWith('5') ? 'Mastercard' : 'Verve';
       const last4 = digits.slice(-4);
       const mockRef = `SIM-${Date.now().toString(36).toUpperCase()}`;
-      // Never store raw card number or CVV!
-      submitPayment({
+      // Never store or transmit raw card number or CVV!
+      const created = await submitPayment({
         appointmentId: selectedApt.id,
         type: paymentType,
         method: 'card_simulated',
-        amount: computedAmount,
         reference: mockRef,
         cardBrand: brand,
         cardLast4: last4,
       });
-      setCardNumber('');
-      setCardExpiry('');
-      setCardCvv('');
+      if (created) {
+        setCardNumber('');
+        setCardExpiry('');
+        setCardCvv('');
+      }
     }
   };
 
-  const handleScheduleSubmit = (e: React.FormEvent) => {
+  const handleScheduleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedApt) return;
-    updateBalanceDueDate(selectedApt.id, scheduleDate);
+    await updateBalanceDueDate(selectedApt.id, scheduleDate);
   };
 
-  const handleRefundSubmit = (e: React.FormEvent) => {
+  const handleRefundSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!refundApt) return;
     if (!refundReason.trim() || !bankName.trim() || !accountNumber.trim() || !accountName.trim()) {
       pushToast('Please complete all refund payout fields.', 'error');
       return;
     }
-    requestRefund({
+    const created = await requestRefund({
       appointmentId: refundApt.id,
       reason: refundReason,
       bankName,
       accountNumber,
       accountName,
     });
-    setRefundReason('');
+    if (created) {
+      setRefundReason('');
+    }
   };
 
   return (
@@ -396,7 +401,7 @@ export function PaymentsRefundsView() {
                           className="sr-only"
                         />
                       </label>
-                      {receiptData && (
+                      {receiptData && isValidImageUrl(receiptData) && (
                         <img
                           src={receiptData}
                           alt="Uploaded transfer receipt preview"
