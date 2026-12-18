@@ -30,7 +30,7 @@ export function ServicesView() {
   }, [services, category, query]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
+    <div className="view-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b border-[#E8E0DC]">
         <div className="space-y-2 max-w-2xl">
           <h1 className="font-display text-4xl font-bold text-[#231714] tracking-tight">
@@ -103,7 +103,7 @@ export function ServicesView() {
             return (
               <article
                 key={service.id}
-                className="group flex flex-col border border-[#E8E0DC] rounded-xl overflow-hidden bg-white hover:shadow-md transition-shadow"
+                className="group card-lift flex flex-col border border-[#E8E0DC] rounded-2xl overflow-hidden bg-white"
               >
                 <StudioImage
                   src={service.imageUrl}

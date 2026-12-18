@@ -119,7 +119,7 @@ export function BookingView() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+    <div className="view-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
       <div className="mb-10 pb-6 border-b border-[#E8E0DC]">
         <h1 className="font-display text-4xl font-bold text-[#231714] tracking-tight">
           Book Appointment &amp; Schedule

@@ -22,24 +22,20 @@ export function AuthGate() {
   const [mode, setMode] = useState<UserAuthMode>(capturedRefCode ? 'signup' : 'login');
   const [method, setMethod] = useState<MethodTab>('email');
 
-  // Shared user fields
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [referralCode, setReferralCode] = useState(capturedRefCode);
 
-  // Phone OTP state
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [expectedOtp, setExpectedOtp] = useState('');
 
-  // Admin fields
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
 
   const [error, setError] = useState('');
-
   const clearError = () => setError('');
 
   const handleEmailAuth = (e: React.FormEvent) => {
@@ -104,49 +100,78 @@ export function AuthGate() {
   };
 
   return (
-    <div className="min-h-screen bg-white grid lg:grid-cols-12">
-      {/* Left studio showcase panel */}
-      <div className="hidden lg:flex lg:col-span-6 relative bg-[#231714] flex-col justify-between p-10 overflow-hidden">
-        <div className="absolute inset-0">
-          <StudioImage
-            src={PHOTOS.authStudio}
-            alt="Stylist creating neat knotless braids at Jane's World studio"
-            containerClassName="w-full h-full bg-[#231714]"
-            className="opacity-75"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#1A100D]/90 via-[#1A100D]/35 to-[#1A100D]/55" />
-        </div>
-
-        <div className="relative z-10">
+    <div className="min-h-screen bg-[#1B120F] grid lg:grid-cols-12">
+      {/* Left unisex editorial showcase collage */}
+      <div className="hidden lg:flex lg:col-span-7 relative flex-col justify-between p-10 xl:p-12 overflow-hidden">
+        <div className="relative z-10 flex items-center justify-between gap-4">
           <span className="font-display text-2xl font-bold tracking-tight text-white">
             Jane&apos;s World
           </span>
+          <span className="text-xs font-medium text-white/70 tracking-wide">
+            Unisex Hair &amp; Grooming Studio
+          </span>
         </div>
 
-        <div className="relative z-10 max-w-md space-y-5">
+        {/* 3-photo balanced unisex collage */}
+        <div className="relative z-10 my-8 grid grid-cols-12 gap-4 items-stretch h-[420px]">
+          <div className="col-span-7 h-full">
+            <StudioImage
+              src={PHOTOS.heroSalon}
+              alt="Women's styling and braiding session at Jane's World"
+              containerClassName="w-full h-full rounded-2xl bg-[#2A1D19]"
+              subLabel="Hair & Wig Studio"
+              priceLabel="₦8,000 – ₦30,000"
+            />
+          </div>
+          <div className="col-span-5 flex flex-col gap-4 h-full">
+            <div className="flex-1 min-h-0">
+              <StudioImage
+                src={PHOTOS.maleHaircut}
+                alt="Precision men's fade haircut at Jane's World barbershop"
+                containerClassName="w-full h-full rounded-2xl bg-[#2A1D19]"
+                subLabel="Men's Grooming"
+                priceLabel="₦3,000"
+              />
+            </div>
+            <div className="flex-1 min-h-0">
+              <StudioImage
+                src={PHOTOS.childHaircut}
+                alt="Gentle children's haircut chair at Jane's World"
+                containerClassName="w-full h-full rounded-2xl bg-[#2A1D19]"
+                subLabel="Kids' Cuts"
+                priceLabel="₦1,500"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="relative z-10 max-w-xl space-y-3">
           <h1 className="font-display text-4xl font-bold text-white leading-[1.1] text-balance">
-            Your chair, your stylist, your signature look.
+            Built for everyone who walks through the door.
           </h1>
-          <p className="text-[15px] text-white/85 leading-relaxed">
-            Book wig and frontal installations, knotless braids, packing gel, hair revamping, and
-            precision haircuts with seamless 60% deposit checkout.
-          </p>
-          <div className="pt-4 border-t border-white/20 flex items-center gap-6 text-xs text-white/80 tabular-nums">
-            <span>Wigs from ₦20,000</span>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-white/75 tabular-nums pt-1">
+            <span>Wigs &amp; Frontals</span>
             <span aria-hidden="true">·</span>
-            <span>Braids from ₦15,000</span>
+            <span>Knotless Braids</span>
             <span aria-hidden="true">·</span>
-            <span>Haircuts from ₦1,500</span>
+            <span>Men&apos;s Fades</span>
+            <span aria-hidden="true">·</span>
+            <span>Kids&apos; Grooming</span>
+            <span aria-hidden="true">·</span>
+            <span>Hair Maintenance</span>
           </div>
         </div>
       </div>
 
-      {/* Right auth card */}
-      <div className="lg:col-span-6 flex items-center justify-center p-6 sm:p-10 bg-[#FAF7F5]">
-        <div className="w-full max-w-md bg-white border border-[#E8E0DC] rounded-xl p-6 sm:p-8 shadow-sm">
-          <div className="lg:hidden mb-6">
+      {/* Right crisp login panel */}
+      <div className="lg:col-span-5 flex items-center justify-center p-6 sm:p-10 bg-[#FAF7F5]">
+        <div className="w-full max-w-md bg-white border border-[#E8E0DC] rounded-2xl p-6 sm:p-8 shadow-sm">
+          <div className="lg:hidden mb-6 flex items-baseline justify-between gap-2">
             <span className="font-display text-2xl font-bold tracking-tight text-[#231714]">
               Jane&apos;s World
+            </span>
+            <span className="text-[11px] font-medium text-[#665550]">
+              Unisex Studio
             </span>
           </div>
 
@@ -156,24 +181,24 @@ export function AuthGate() {
                 ? 'Admin Console Sign In'
                 : mode === 'signup'
                   ? 'Create your account'
-                  : 'Sign in to continue'}
+                  : 'Welcome back'}
             </h2>
             <p className="mt-1.5 text-sm text-[#665550]">
               {portal === 'admin'
-                ? 'Restricted access for authorized Jane’s World administrators.'
-                : 'Log in or create an account to browse services, book stylists, and manage payments.'}
+                ? 'Restricted access for authorized studio managers and owners.'
+                : 'Sign in or register to book stylists, barbers, and manage your appointments.'}
             </p>
           </div>
 
-          {/* Portal selector: User vs Admin */}
-          <div className="grid grid-cols-2 gap-1 p-1 bg-[#FAF7F5] border border-[#E8E0DC] rounded-lg mb-6">
+          {/* Portal switcher */}
+          <div className="grid grid-cols-2 gap-1 p-1 bg-[#F3ECE6] rounded-xl mb-6">
             <button
               type="button"
               onClick={() => {
                 setPortal('user');
                 clearError();
               }}
-              className={`flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 portal === 'user'
                   ? 'bg-white text-[#231714] shadow-sm'
                   : 'text-[#665550] hover:text-[#231714]'
@@ -188,7 +213,7 @@ export function AuthGate() {
                 setPortal('admin');
                 clearError();
               }}
-              className={`flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                 portal === 'admin'
                   ? 'bg-[#231714] text-white shadow-sm'
                   : 'text-[#665550] hover:text-[#231714]'
@@ -202,7 +227,7 @@ export function AuthGate() {
           {error && (
             <div
               role="alert"
-              className="mb-4 rounded-lg border border-[#E04843]/30 bg-[#FDF0EF] px-3.5 py-2.5 text-xs font-medium text-[#A12622]"
+              className="mb-4 rounded-xl border border-[#E04843]/30 bg-[#FDF0EF] px-3.5 py-2.5 text-xs font-medium text-[#A12622]"
             >
               {error}
             </div>
@@ -210,7 +235,6 @@ export function AuthGate() {
 
           {portal === 'user' ? (
             <>
-              {/* Auth method switcher */}
               <div className="grid grid-cols-3 gap-1.5 mb-5">
                 {[
                   { id: 'email' as MethodTab, label: 'Email', icon: Mail },
@@ -225,7 +249,7 @@ export function AuthGate() {
                       setOtpSent(false);
                       clearError();
                     }}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
                       method === id
                         ? 'border-[#E04843] bg-[#FDF0EF] text-[#C53631]'
                         : 'border-[#E8E0DC] bg-white text-[#665550] hover:border-[#C9BDB8]'
@@ -238,7 +262,7 @@ export function AuthGate() {
               </div>
 
               {method === 'email' && (
-                <form onSubmit={handleEmailAuth} className="space-y-4">
+                <form onSubmit={handleEmailAuth} className="space-y-3.5">
                   {mode === 'signup' && (
                     <div>
                       <label className="block text-xs font-medium text-[#231714] mb-1">
@@ -249,8 +273,8 @@ export function AuthGate() {
                         required
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="e.g. Chidinma Osei"
-                        className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm text-[#231714] placeholder:text-[#9A8A85]"
+                        placeholder="e.g. Chidinma Osei or David Musa"
+                        className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714] placeholder:text-[#9A8A85]"
                       />
                     </div>
                   )}
@@ -265,7 +289,7 @@ export function AuthGate() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.com"
-                      className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm text-[#231714] placeholder:text-[#9A8A85]"
+                      className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714] placeholder:text-[#9A8A85]"
                     />
                   </div>
 
@@ -280,7 +304,7 @@ export function AuthGate() {
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="e.g. 0803 123 4567"
-                        className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm text-[#231714] placeholder:text-[#9A8A85]"
+                        className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714] placeholder:text-[#9A8A85]"
                       />
                     </div>
                   )}
@@ -296,7 +320,7 @@ export function AuthGate() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="At least 6 characters"
-                      className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm text-[#231714] placeholder:text-[#9A8A85]"
+                      className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714] placeholder:text-[#9A8A85]"
                     />
                   </div>
 
@@ -310,14 +334,14 @@ export function AuthGate() {
                         value={referralCode}
                         onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
                         placeholder="e.g. JW-JANE0001"
-                        className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm uppercase tracking-wide text-[#231714] placeholder:text-[#9A8A85] placeholder:normal-case placeholder:tracking-normal"
+                        className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm uppercase tracking-wide text-[#231714] placeholder:text-[#9A8A85] placeholder:normal-case placeholder:tracking-normal"
                       />
                     </div>
                   )}
 
                   <button
                     type="submit"
-                    className="w-full h-11 bg-[#E04843] hover:bg-[#C53631] text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2"
+                    className="w-full h-11 bg-[#E04843] hover:bg-[#C53631] text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 mt-1"
                   >
                     <span>{mode === 'signup' ? 'Create Account & Enter' : 'Sign In'}</span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -352,7 +376,7 @@ export function AuthGate() {
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="e.g. 0803 555 0199"
-                      className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm text-[#231714] disabled:bg-[#FAF7F5]"
+                      className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714] disabled:bg-[#FAF7F5]"
                     />
                   </div>
 
@@ -367,7 +391,7 @@ export function AuthGate() {
                           value={name}
                           onChange={(e) => setName(e.target.value)}
                           placeholder="e.g. Zainab Yusuf"
-                          className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm text-[#231714]"
+                          className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714]"
                         />
                       </div>
                       <div>
@@ -379,7 +403,7 @@ export function AuthGate() {
                           value={referralCode}
                           onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
                           placeholder="e.g. JW-JANE0001"
-                          className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm uppercase tracking-wide"
+                          className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm uppercase tracking-wide"
                         />
                       </div>
                     </>
@@ -387,7 +411,7 @@ export function AuthGate() {
 
                   {otpSent && (
                     <div className="space-y-3">
-                      <div className="rounded-lg border border-[#E8E0DC] bg-[#FAF7F5] px-3.5 py-2.5 text-xs text-[#231714]">
+                      <div className="rounded-xl border border-[#E8E0DC] bg-[#FAF7F5] px-3.5 py-2.5 text-xs text-[#231714]">
                         Demo verification code sent to <strong>{phone}</strong>:{' '}
                         <span className="font-semibold tabular-nums text-[#C53631]">
                           {expectedOtp}
@@ -404,7 +428,7 @@ export function AuthGate() {
                           value={otpCode}
                           onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
                           placeholder="Enter code"
-                          className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm tracking-widest tabular-nums text-[#231714]"
+                          className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm tracking-widest tabular-nums text-[#231714]"
                         />
                       </div>
                     </div>
@@ -412,7 +436,7 @@ export function AuthGate() {
 
                   <button
                     type="submit"
-                    className="w-full h-11 bg-[#E04843] hover:bg-[#C53631] text-white text-sm font-semibold rounded-lg transition-colors"
+                    className="w-full h-11 bg-[#E04843] hover:bg-[#C53631] text-white text-sm font-semibold rounded-xl transition-colors"
                   >
                     {otpSent ? 'Verify & Sign In' : 'Send Verification Code'}
                   </button>
@@ -434,7 +458,7 @@ export function AuthGate() {
 
               {method === 'google' && (
                 <form onSubmit={handleGoogleSubmit} className="space-y-4">
-                  <p className="text-xs text-[#665550] leading-relaxed bg-[#FAF7F5] border border-[#E8E0DC] rounded-lg p-3">
+                  <p className="text-xs text-[#665550] leading-relaxed bg-[#FAF7F5] border border-[#E8E0DC] rounded-xl p-3">
                     Enter your Google account details to continue directly into Jane&apos;s World.
                   </p>
                   <div>
@@ -447,7 +471,7 @@ export function AuthGate() {
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="e.g. Precious Adebayo"
-                      className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm text-[#231714]"
+                      className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714]"
                     />
                   </div>
                   <div>
@@ -460,7 +484,7 @@ export function AuthGate() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="name@gmail.com"
-                      className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm text-[#231714]"
+                      className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714]"
                     />
                   </div>
                   <div>
@@ -472,12 +496,12 @@ export function AuthGate() {
                       value={referralCode}
                       onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
                       placeholder="e.g. JW-JANE0001"
-                      className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm uppercase tracking-wide"
+                      className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm uppercase tracking-wide"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="w-full h-11 bg-[#231714] hover:bg-[#3A2A25] text-white text-sm font-semibold rounded-lg transition-colors"
+                    className="w-full h-11 bg-[#231714] hover:bg-[#3A2A25] text-white text-sm font-semibold rounded-xl transition-colors"
                   >
                     Continue with Google
                   </button>
@@ -486,13 +510,13 @@ export function AuthGate() {
             </>
           ) : (
             <form onSubmit={handleAdminSubmit} className="space-y-4">
-              <div className="rounded-lg border border-[#E8E0DC] bg-[#FAF7F5] px-3.5 py-3 text-xs text-[#665550] space-y-1">
+              <div className="rounded-xl border border-[#E8E0DC] bg-[#F3ECE6] px-4 py-3 text-xs text-[#4A3B36] space-y-1">
                 <p className="font-semibold text-[#231714]">Admin demo sign-in</p>
                 <p>
-                  Email: <span className="font-medium text-[#231714]">admin@janesworld.ng</span>
+                  Email: <span className="font-semibold text-[#231714]">admin@janesworld.ng</span>
                 </p>
                 <p>
-                  Password: <span className="font-medium text-[#231714]">JaneAdmin2026!</span>
+                  Password: <span className="font-semibold text-[#231714]">JaneAdmin2026!</span>
                 </p>
               </div>
               <div>
@@ -505,7 +529,7 @@ export function AuthGate() {
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
                   placeholder="admin@janesworld.ng"
-                  className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm text-[#231714]"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714]"
                 />
               </div>
               <div>
@@ -518,12 +542,12 @@ export function AuthGate() {
                   value={adminPassword}
                   onChange={(e) => setAdminPassword(e.target.value)}
                   placeholder="Enter admin password"
-                  className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] text-sm text-[#231714]"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714]"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full h-11 bg-[#231714] hover:bg-[#3A2A25] text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2"
+                className="w-full h-11 bg-[#231714] hover:bg-[#3A2A25] text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2"
               >
                 <ShieldCheck className="w-4 h-4" aria-hidden="true" />
                 <span>Enter Admin Console</span>

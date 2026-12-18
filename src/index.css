@@ -7,9 +7,13 @@
   --color-coral-dark: #c53631;
   --color-coral-soft: #fdf0ef;
   --color-espresso: #231714;
+  --color-espresso-deep: #1b120f;
   --color-espresso-soft: #3a2a25;
   --color-cocoa: #665550;
   --color-porcelain: #faf7f5;
+  --color-sand: #f3ece6;
+  --color-teal: #0f766e;
+  --color-teal-soft: #ebf6f4;
   --color-hairline: #e8e0dc;
 }
 
@@ -51,6 +55,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+.card-lift {
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.card-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 30px -14px rgba(35, 23, 20, 0.16);
+}
+
+@keyframes viewFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.view-enter {
+  animation: viewFadeIn 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 @keyframes toastSlideIn {
   from {
     opacity: 0;
@@ -67,8 +97,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast-enter {
+  .toast-enter,
+  .view-enter {
     animation: none;
+  }
+  .card-lift:hover {
+    transform: none;
   }
   html {
     scroll-behavior: auto;
