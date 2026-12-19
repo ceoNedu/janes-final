@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Calendar,
   CreditCard,
+  Database,
   LayoutDashboard,
   MessageSquare,
   Plus,
@@ -24,6 +25,7 @@ import {
   isValidImageUrl,
   paginate,
 } from '../utils/format';
+import { AdminDatabasePanel } from './AdminDatabasePanel';
 import { StudioImage } from './StudioImage';
 
 type AdminTab =
@@ -35,7 +37,8 @@ type AdminTab =
   | 'services'
   | 'catalog'
   | 'stylists'
-  | 'inquiries';
+  | 'inquiries'
+  | 'database';
 
 const SERVICE_CATEGORIES: ServiceCategory[] = [
   'Wigs & Frontals',
@@ -344,6 +347,7 @@ export function AdminDashboard() {
     { id: 'catalog', label: 'Catalog Manager', icon: ShoppingBag },
     { id: 'stylists', label: 'Stylists & Barbers', icon: Users },
     { id: 'inquiries', label: 'Inquiries & Reviews', count: openInquiries.length, icon: MessageSquare },
+    { id: 'database', label: 'Users & Activity', icon: Database },
   ];
 
   const totalActionItems =
@@ -1525,6 +1529,9 @@ export function AdminDashboard() {
               </div>
             </section>
           )}
+
+          {/* Users, Activity Logs & Transaction Receipts Database */}
+          {tab === 'database' && <AdminDatabasePanel />}
         </main>
       </div>
     </div>

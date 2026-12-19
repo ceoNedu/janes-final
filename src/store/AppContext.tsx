@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type {
+  ActivityLog,
   Appointment,
   AuthMethod,
   BookingPrefill,
@@ -16,7 +17,9 @@ import type {
   ServiceReview,
   Stylist,
   ToastMessage,
+  TransactionReceipt,
   UserAccount,
+  UserDirectoryRecord,
 } from '../types';
 import { generateId } from '../utils/format';
 
@@ -32,10 +35,12 @@ interface StudioSnapshot {
   stylists: Stylist[];
   appointments: Appointment[];
   payments: PaymentRecord[];
+  receipts: TransactionReceipt[];
   refunds: RefundRequest[];
   reviews: ServiceReview[];
   referrals: ReferralRecord[];
   inquiries: Inquiry[];
+  activityLogs: ActivityLog[];
 }
 
 const EMPTY_SNAPSHOT: StudioSnapshot = {
@@ -45,10 +50,12 @@ const EMPTY_SNAPSHOT: StudioSnapshot = {
   stylists: [],
   appointments: [],
   payments: [],
+  receipts: [],
   refunds: [],
   reviews: [],
   referrals: [],
   inquiries: [],
+  activityLogs: [],
 };
 
 interface AdminStatus {
@@ -72,6 +79,7 @@ interface OtpSendResult {
 
 interface RegisterUserInput {
   name: string;
+  username?: string;
   email: string;
   phone: string;
   password: string;
@@ -132,7 +140,7 @@ interface AppContextValue {
   refreshAdminStatus: () => Promise<void>;
   setupAdmin: (email: string, password: string, name?: string) => Promise<AuthResult>;
   loginUser: (identifier: string, password: string, method: AuthMethod) => Promise<AuthResult>;
-  sendPhoneOtp: (phone: string, name?: string, referralCodeUsed?: string) => Promise<OtpSendResult>;
+  sendPhoneOtp: (phone: string, name?: string, referralCodeUsed?: string, username?: string) => Promise<OtpSendResult>;
   verifyPhoneOtp: (phone: string, code: string) => Promise<AuthResult>;
   loginWithGoogle: (email: string, name: string, referralCodeUsed?: string) => Promise<AuthResult>;
   registerUser: (input: RegisterUserInput) => Promise<AuthResult>;
@@ -142,6 +150,7 @@ interface AppContextValue {
   dismissVerificationNotice: () => void;
   verifyEmailToken: (rawToken: string) => Promise<AuthResult>;
   resendVerificationEmail: () => Promise<AuthResult>;
+  updateProfile: (input: { name: string; username: string; phone: string }) => Promise<AuthResult>;
 
   // Data collections (RLS-scoped by server)
   users: PublicUser[];
@@ -150,10 +159,15 @@ interface AppContextValue {
   stylists: Stylist[];
   appointments: Appointment[];
   payments: PaymentRecord[];
+  receipts: TransactionReceipt[];
   refunds: RefundRequest[];
   reviews: ServiceReview[];
   referrals: ReferralRecord[];
   inquiries: Inquiry[];
+  activityLogs: ActivityLog[];
+  userDirectory: UserDirectoryRecord[];
+  refreshDatabaseAudit: () => Promise<void>;
+  exportDatabaseBackup: () => Promise<boolean>;
 
   // User actions
   createAppointment: (input: CreateAppointmentInput) => Promise<Appointment | null>;
@@ -216,6 +230,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [bookingPrefill, setBookingPrefill] = useState<BookingPrefill>({});
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [verificationNotice, setVerificationNotice] = useState<EmailVerificationNotice | null>(null);
+  const [userDirectory, setUserDirectory] = useState<UserDirectoryRecord[]>([]);
   const [capturedRefCode] = useState<string>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -243,6 +258,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSessionToken(null);
     setCurrentUser(null);
     setState(EMPTY_SNAPSHOT);
+    setUserDirectory([]);
     setVerificationNotice(null);
     setActivePage('home');
   }, []);
@@ -250,7 +266,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const applyAuthSession = useCallback((body: AuthResponseBody, landingPage: PageId) => {
     setSessionToken(body.token);
     setCurrentUser(body.user);
-    setState(body.snapshot);
+    setState({
+      ...EMPTY_SNAPSHOT,
+      ...body.snapshot,
+      receipts: body.snapshot.receipts ?? [],
+      activityLogs: body.snapshot.activityLogs ?? [],
+    });
     setActivePage(landingPage);
   }, []);
 
@@ -335,8 +356,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       setActivePage(page);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (sessionToken) {
+        void apiFetch<{ activity: ActivityLog }>('/api/activity', {
+          method: 'POST',
+          body: JSON.stringify({ pageId: page }),
+        }).then((res) => {
+          if (res.ok && res.data.activity) {
+            setState((prev) => ({
+              ...prev,
+              activityLogs: [res.data.activity, ...prev.activityLogs].slice(0, isAdmin ? 400 : 100),
+            }));
+          }
+        });
+      }
     },
-    [isAdmin, pushToast],
+    [isAdmin, pushToast, sessionToken, apiFetch],
   );
 
   const clearBookingPrefill = useCallback(() => setBookingPrefill({}), []);
@@ -423,6 +457,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: JSON.stringify({
           name: input.name,
+          username: input.username,
           email: input.email,
           phone: input.phone,
           password: input.password,
@@ -442,6 +477,77 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [apiFetch, capturedRefCode, applyAuthSession, pushToast],
   );
 
+  const updateProfile = useCallback(
+    async (input: { name: string; username: string; phone: string }): Promise<AuthResult> => {
+      const res = await apiFetch<{ user: PublicUser; activity: ActivityLog }>(
+        '/api/account/profile',
+        {
+          method: 'PATCH',
+          body: JSON.stringify(input),
+        },
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return { ok: false, error: res.error };
+      }
+      setCurrentUser(res.data.user);
+      setState((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.id === res.data.user.id ? res.data.user : u)),
+        activityLogs: [res.data.activity, ...prev.activityLogs],
+      }));
+      pushToast('Profile saved and changes logged.');
+      return { ok: true };
+    },
+    [apiFetch, pushToast],
+  );
+
+  const refreshDatabaseAudit = useCallback(async () => {
+    if (!sessionToken) return;
+    const [actRes, rcpRes, dirRes] = await Promise.all([
+      apiFetch<{ activityLogs: ActivityLog[] }>('/api/activity?limit=400'),
+      apiFetch<{ receipts: TransactionReceipt[] }>('/api/receipts'),
+      isAdmin ? apiFetch<{ users: UserDirectoryRecord[] }>('/api/admin/users') : Promise.resolve(null),
+    ]);
+    setState((prev) => ({
+      ...prev,
+      activityLogs: actRes.ok ? actRes.data.activityLogs : prev.activityLogs,
+      receipts: rcpRes.ok ? rcpRes.data.receipts : prev.receipts,
+    }));
+    if (dirRes && dirRes.ok) {
+      setUserDirectory(dirRes.data.users);
+    }
+  }, [sessionToken, isAdmin, apiFetch]);
+
+  const exportDatabaseBackup = useCallback(async (): Promise<boolean> => {
+    if (!isAdmin || !sessionToken) return false;
+    try {
+      const res = await fetch('/api/admin/database/export', {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        pushToast('Failed to export database backup.', 'error');
+        return false;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `janes-world-database-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      pushToast('Database backup downloaded (passwords and tokens excluded).');
+      void refreshDatabaseAudit();
+      return true;
+    } catch {
+      pushToast('Network error while exporting database.', 'error');
+      return false;
+    }
+  }, [isAdmin, sessionToken, pushToast, refreshDatabaseAudit]);
+
   const loginUser = useCallback(
     async (identifier: string, password: string, _method: AuthMethod): Promise<AuthResult> => {
       const res = await apiFetch<AuthResponseBody>('/api/auth/login', {
@@ -457,7 +563,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const sendPhoneOtp = useCallback(
-    async (phone: string, name?: string, referralCodeUsed?: string): Promise<OtpSendResult> => {
+    async (
+      phone: string,
+      name?: string,
+      referralCodeUsed?: string,
+      username?: string,
+    ): Promise<OtpSendResult> => {
       const res = await apiFetch<{ sent: boolean; previewOtp?: string; expiresInSeconds?: number }>(
         '/api/auth/otp/send',
         {
@@ -465,6 +576,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({
             phone: phone.trim(),
             name: name?.trim(),
+            username: username?.trim(),
             referralCodeUsed: referralCodeUsed || capturedRefCode,
           }),
         },
@@ -639,13 +751,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const submitPayment = useCallback(
     async (input: SubmitPaymentInput): Promise<PaymentRecord | null> => {
-      const res = await apiFetch<{ payment: PaymentRecord; appointment: Appointment }>(
-        '/api/payments',
-        {
-          method: 'POST',
-          body: JSON.stringify(input),
-        },
-      );
+      const res = await apiFetch<{
+        payment: PaymentRecord;
+        receipt?: TransactionReceipt;
+        appointment: Appointment;
+      }>('/api/payments', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
       if (!res.ok) {
         pushToast(res.error, 'error');
         return null;
@@ -653,11 +766,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setState((prev) => ({
         ...prev,
         payments: [res.data.payment, ...prev.payments],
+        receipts: res.data.receipt ? [res.data.receipt, ...prev.receipts] : prev.receipts,
         appointments: prev.appointments.map((a) =>
           a.id === res.data.appointment.id ? res.data.appointment : a,
         ),
       }));
-      pushToast('Payment submitted! Awaiting Admin confirmation.');
+      pushToast(
+        res.data.receipt
+          ? `Payment submitted & Receipt ${res.data.receipt.receiptNumber} saved!`
+          : 'Payment submitted! Awaiting Admin confirmation.',
+      );
       return res.data.payment;
     },
     [apiFetch, pushToast],
@@ -753,13 +871,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       note?: string,
     ): Promise<boolean> => {
       if (!isAdmin) return false;
-      const res = await apiFetch<{ payment: PaymentRecord; appointment?: Appointment }>(
-        `/api/admin/payments/${encodeURIComponent(paymentId)}`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify({ decision, note }),
-        },
-      );
+      const res = await apiFetch<{
+        payment: PaymentRecord;
+        receipt?: TransactionReceipt;
+        appointment?: Appointment;
+      }>(`/api/admin/payments/${encodeURIComponent(paymentId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ decision, note }),
+      });
       if (!res.ok) {
         pushToast(res.error, 'error');
         return false;
@@ -767,6 +886,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setState((prev) => ({
         ...prev,
         payments: prev.payments.map((p) => (p.id === paymentId ? res.data.payment : p)),
+        receipts: res.data.receipt
+          ? prev.receipts.map((r) => (r.id === res.data.receipt!.id ? res.data.receipt! : r))
+          : prev.receipts,
         appointments: res.data.appointment
           ? prev.appointments.map((apt) =>
               apt.id === res.data.appointment!.id ? res.data.appointment! : apt,
@@ -774,7 +896,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : prev.appointments,
       }));
       pushToast(
-        decision === 'confirmed' ? 'Payment confirmed & booking updated.' : 'Payment marked rejected.',
+        decision === 'confirmed' ? 'Payment & receipt confirmed.' : 'Payment marked rejected.',
       );
       return true;
     },
@@ -1092,16 +1214,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     dismissVerificationNotice,
     verifyEmailToken,
     resendVerificationEmail,
+    updateProfile,
     users: state.users,
     services: state.services,
     catalog: state.catalog,
     stylists: state.stylists,
     appointments: state.appointments,
     payments: state.payments,
+    receipts: state.receipts,
     refunds: state.refunds,
     reviews: state.reviews,
     referrals: state.referrals,
     inquiries: state.inquiries,
+    activityLogs: state.activityLogs,
+    userDirectory,
+    refreshDatabaseAudit,
+    exportDatabaseBackup,
     createAppointment,
     requestReschedule,
     cancelAppointment,

@@ -26,6 +26,7 @@ export function AuthGate() {
   const [method, setMethod] = useState<MethodTab>('email');
 
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -59,6 +60,7 @@ export function AuthGate() {
       if (mode === 'signup') {
         const res = await registerUser({
           name,
+          username,
           email,
           phone,
           password,
@@ -80,7 +82,7 @@ export function AuthGate() {
     clearError();
     setSubmitting(true);
     try {
-      const res = await sendPhoneOtp(phone, name, referralCode);
+      const res = await sendPhoneOtp(phone, name, referralCode, username);
       if (!res.ok) {
         setError(res.error || 'Could not send verification code.');
         return;
@@ -319,19 +321,37 @@ export function AuthGate() {
               {method === 'email' && (
                 <form onSubmit={handleEmailAuth} className="space-y-3.5">
                   {mode === 'signup' && (
-                    <div>
-                      <label className="block text-xs font-medium text-[#231714] mb-1">
-                        Full Name
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        autoComplete="name"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="e.g. Chidinma Osei or David Musa"
-                        className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714] placeholder:text-[#9A8A85]"
-                      />
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-[#231714] mb-1">
+                          Full Name
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          autoComplete="name"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          placeholder="e.g. Chidinma Osei"
+                          className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714] placeholder:text-[#9A8A85]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#231714] mb-1">
+                          Username
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          autoComplete="username"
+                          value={username}
+                          onChange={(e) =>
+                            setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30))
+                          }
+                          placeholder="e.g. chidinma_o"
+                          className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714] placeholder:text-[#9A8A85]"
+                        />
+                      </div>
                     </div>
                   )}
 
@@ -449,17 +469,33 @@ export function AuthGate() {
 
                   {!otpSent && (
                     <>
-                      <div>
-                        <label className="block text-xs font-medium text-[#231714] mb-1">
-                          Full Name (for new accounts)
-                        </label>
-                        <input
-                          type="text"
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          placeholder="e.g. Zainab Yusuf"
-                          className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714]"
-                        />
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-medium text-[#231714] mb-1">
+                            Full Name (new account)
+                          </label>
+                          <input
+                            type="text"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder="e.g. Zainab Yusuf"
+                            className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-[#231714] mb-1">
+                            Username (optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={username}
+                            onChange={(e) =>
+                              setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30))
+                            }
+                            placeholder="e.g. zainab_y"
+                            className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] text-sm text-[#231714]"
+                          />
+                        </div>
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-[#231714] mb-1">

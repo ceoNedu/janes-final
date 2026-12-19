@@ -8,6 +8,7 @@ import {
   SEED_STYLISTS,
 } from '../data/seedData.ts';
 import type {
+  ActivityLog,
   Appointment,
   CatalogProduct,
   Inquiry,
@@ -17,6 +18,7 @@ import type {
   ServiceItem,
   ServiceReview,
   Stylist,
+  TransactionReceipt,
   UserAccount,
 } from '../types.ts';
 
@@ -27,10 +29,12 @@ export interface StudioDatabase {
   stylists: Stylist[];
   appointments: Appointment[];
   payments: PaymentRecord[];
+  receipts: TransactionReceipt[];
   refunds: RefundRequest[];
   reviews: ServiceReview[];
   referrals: ReferralRecord[];
   inquiries: Inquiry[];
+  activityLogs: ActivityLog[];
   adminClaimed: boolean;
 }
 
@@ -53,10 +57,12 @@ function defaultState(): StudioDatabase {
     stylists: SEED_STYLISTS,
     appointments: [],
     payments: [],
+    receipts: [],
     refunds: [],
     reviews: SEED_REVIEWS,
     referrals: [],
     inquiries: SEED_INQUIRIES,
+    activityLogs: [],
     adminClaimed: false,
   };
 }
@@ -73,7 +79,16 @@ export function getDb(): StudioDatabase {
       dbCache = {
         ...defaultState(),
         ...parsed,
-        users: Array.isArray(parsed.users) ? parsed.users : [],
+        users: Array.isArray(parsed.users)
+          ? parsed.users.map((u) => ({
+              ...u,
+              username:
+                typeof u.username === 'string' && u.username.trim()
+                  ? u.username.trim().toLowerCase()
+                  : '',
+              loginCount: typeof u.loginCount === 'number' ? u.loginCount : 0,
+            }))
+          : [],
         services:
           Array.isArray(parsed.services) && parsed.services.length > 0
             ? parsed.services
@@ -88,10 +103,12 @@ export function getDb(): StudioDatabase {
             : SEED_STYLISTS,
         appointments: Array.isArray(parsed.appointments) ? parsed.appointments : [],
         payments: Array.isArray(parsed.payments) ? parsed.payments : [],
+        receipts: Array.isArray(parsed.receipts) ? parsed.receipts : [],
         refunds: Array.isArray(parsed.refunds) ? parsed.refunds : [],
         reviews: Array.isArray(parsed.reviews) ? parsed.reviews : SEED_REVIEWS,
         referrals: Array.isArray(parsed.referrals) ? parsed.referrals : [],
         inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : SEED_INQUIRIES,
+        activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : [],
         adminClaimed: Boolean(parsed.adminClaimed),
       };
       return dbCache;

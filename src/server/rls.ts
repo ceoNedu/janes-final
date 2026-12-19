@@ -55,9 +55,11 @@ export type RlsResource =
   | 'users'
   | 'appointments'
   | 'payments'
+  | 'receipts'
   | 'refunds'
   | 'referrals'
-  | 'inquiries';
+  | 'inquiries'
+  | 'activityLogs';
 
 /**
  * Row-Level Security (RLS) policy engine.
@@ -78,8 +80,10 @@ export function scopeRowsForSession<T extends { id?: string; userId?: string; re
       return rows.filter((row) => row.referrerUserId === session.uid);
     case 'appointments':
     case 'payments':
+    case 'receipts':
     case 'refunds':
     case 'inquiries':
+    case 'activityLogs':
       return rows.filter((row) => row.userId === session.uid);
     default:
       return [];

@@ -50,11 +50,24 @@ import {
   secureReferralCode,
   verifyPassword,
 } from './src/server/security.ts';
+import {
+  buildSanitizedDatabaseExport,
+  buildUserDirectory,
+  computeFieldChanges,
+  createReceiptForPayment,
+  ensureUsernameOnUser,
+  generateUniqueUsername,
+  isValidUsername,
+  normalizeUsername,
+  recordActivity,
+  syncReceiptOnPaymentDecision,
+} from './src/server/storage.ts';
 import type {
   Appointment,
   CatalogCategory,
   CatalogProduct,
   Inquiry,
+  PageId,
   PaymentMethod,
   PaymentRecord,
   PaymentType,
@@ -65,6 +78,18 @@ import type {
   Stylist,
   UserAccount,
 } from './src/types.ts';
+
+const ALLOWED_PAGE_IDS = new Set<PageId>([
+  'home',
+  'services',
+  'catalog',
+  'book',
+  'appointments',
+  'payments',
+  'account',
+  'contact',
+  'admin',
+]);
 
 dotenv.config();
 
@@ -128,6 +153,7 @@ interface OtpChallenge {
   expiresAt: number;
   attempts: number;
   name?: string;
+  username?: string;
   referralCodeUsed?: string;
 }
 const otpChallenges = new Map<string, OtpChallenge>();
@@ -168,15 +194,12 @@ function linkReferralIfValid(
 
 function buildScopedSnapshot(session: { uid: string; role: 'user' | 'admin' }) {
   const db = getDb();
-  const visibleUsers = scopeRowsForSession('users', db.users, {
-    uid: session.uid,
-    role: session.role,
-    iat: 0,
-    exp: 0,
-    jti: '',
-  }).map(sanitizeUserForClient);
-
   const authPayload = { uid: session.uid, role: session.role, iat: 0, exp: 0, jti: '' };
+  const visibleUsers = scopeRowsForSession('users', db.users, authPayload).map((u) => {
+    ensureUsernameOnUser(db, u);
+    return sanitizeUserForClient(u);
+  });
+
   return {
     users: visibleUsers,
     services: db.services,
@@ -185,9 +208,14 @@ function buildScopedSnapshot(session: { uid: string; role: 'user' | 'admin' }) {
     reviews: db.reviews,
     appointments: scopeRowsForSession('appointments', db.appointments, authPayload),
     payments: scopeRowsForSession('payments', db.payments, authPayload),
+    receipts: scopeRowsForSession('receipts', db.receipts, authPayload),
     refunds: scopeRowsForSession('refunds', db.refunds, authPayload),
     referrals: scopeRowsForSession('referrals', db.referrals, authPayload),
     inquiries: scopeRowsForSession('inquiries', db.inquiries, authPayload),
+    activityLogs: scopeRowsForSession('activityLogs', db.activityLogs, authPayload).slice(
+      0,
+      session.role === 'admin' ? 400 : 100,
+    ),
   };
 }
 
@@ -273,6 +301,12 @@ async function createApp() {
     maxRequests: 5,
     message: 'Verification email limit reached. Please wait a few minutes before resending.',
   });
+  const activityLimiter = createRateLimiter({
+    name: 'activity',
+    windowMs: 60_000,
+    maxRequests: 40,
+    message: 'Activity logging limit reached.',
+  });
 
   app.use('/api', apiGeneralLimiter);
 
@@ -317,8 +351,10 @@ async function createApp() {
       return;
     }
 
+    const now = new Date().toISOString();
     const adminUser: UserAccount = {
       id: secureId('adm'),
+      username: generateUniqueUsername(db, name || 'studio_admin'),
       name,
       email,
       phone: '',
@@ -326,12 +362,24 @@ async function createApp() {
       role: 'admin',
       authMethod: 'email',
       referralCode: secureReferralCode('ADMIN'),
-      joinedAt: new Date().toISOString(),
+      joinedAt: now,
+      updatedAt: now,
+      lastLoginAt: now,
+      lastActiveAt: now,
+      loginCount: 1,
       avatarUrl: PHOTOS.stylistJane,
     };
 
     db.users.unshift(adminUser);
     db.adminClaimed = true;
+    recordActivity(db, {
+      req,
+      user: adminUser,
+      action: 'auth.admin_setup',
+      entityType: 'user',
+      entityId: adminUser.id,
+      description: `Administrator account claimed for ${adminUser.email}`,
+    });
     saveDb(db);
 
     const { token, expiresAt } = createSessionToken(adminUser.id, 'admin');
@@ -343,10 +391,11 @@ async function createApp() {
     });
   });
 
-  // --- Register (strictly least-privilege 'user' role + welcome verification email) ---
+  // --- Register (strictly least-privilege 'user' role + username + welcome verification email) ---
   app.post('/api/auth/register', authLimiter, async (req, res) => {
     const db = getDb();
     const name = sanitizeText(req.body?.name, 80);
+    const requestedUsername = normalizeUsername(req.body?.username);
     const email = sanitizeText(req.body?.email, 160).toLowerCase();
     const phone = sanitizeText(req.body?.phone, 24);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -354,6 +403,21 @@ async function createApp() {
 
     if (name.length < 2) {
       res.status(400).json({ error: 'Please enter your full name.' });
+      return;
+    }
+    if (requestedUsername && !isValidUsername(requestedUsername)) {
+      res.status(400).json({
+        error: 'Username must be 3–30 characters using only letters, numbers, or underscores.',
+      });
+      return;
+    }
+    if (
+      requestedUsername &&
+      db.users.some((u) => (u.username || '').toLowerCase() === requestedUsername)
+    ) {
+      res.status(409).json({
+        error: 'That username is already taken. Please choose another one.',
+      });
       return;
     }
     if (!isValidEmail(email)) {
@@ -382,9 +446,12 @@ async function createApp() {
       return;
     }
 
+    const username = requestedUsername || generateUniqueUsername(db, name || email.split('@')[0]);
+    const now = new Date().toISOString();
     const verification = createEmailVerificationToken();
     const newUser: UserAccount = {
       id: secureId('usr'),
+      username,
       name,
       email,
       phone,
@@ -393,7 +460,11 @@ async function createApp() {
       authMethod: 'email',
       referralCode: secureReferralCode(name),
       referredByCode: referralCodeUsed || undefined,
-      joinedAt: new Date().toISOString(),
+      joinedAt: now,
+      updatedAt: now,
+      lastLoginAt: now,
+      lastActiveAt: now,
+      loginCount: 1,
       emailVerified: false,
       emailVerificationTokenHash: verification.tokenHash,
       emailVerificationExpiresAt: verification.expiresAt,
@@ -401,6 +472,20 @@ async function createApp() {
 
     db.users.unshift(newUser);
     linkReferralIfValid(db, newUser, referralCodeUsed);
+    recordActivity(db, {
+      req,
+      user: newUser,
+      action: 'auth.register',
+      entityType: 'user',
+      entityId: newUser.id,
+      description: `New user registered (@${newUser.username}) via email`,
+      changes: [
+        { field: 'username', before: null, after: newUser.username },
+        { field: 'name', before: null, after: newUser.name },
+        { field: 'email', before: null, after: newUser.email },
+        { field: 'phone', before: null, after: newUser.phone || null },
+      ],
+    });
     saveDb(db);
 
     const verifyUrl = `${resolveAppBaseUrl(req)}/?verify_email=${encodeURIComponent(verification.rawToken)}`;
@@ -446,6 +531,16 @@ async function createApp() {
     user.emailVerified = true;
     user.emailVerificationTokenHash = undefined;
     user.emailVerificationExpiresAt = undefined;
+    user.updatedAt = new Date().toISOString();
+    recordActivity(db, {
+      req,
+      user,
+      action: 'auth.email_verified',
+      entityType: 'user',
+      entityId: user.id,
+      description: `Email verified for @${ensureUsernameOnUser(db, user)}`,
+      changes: [{ field: 'emailVerified', before: false, after: true }],
+    });
     saveDb(db);
 
     res.json({
@@ -505,6 +600,21 @@ async function createApp() {
     }
 
     clearFailedLogins(lockKey);
+    ensureUsernameOnUser(db, user);
+    const now = new Date().toISOString();
+    user.lastLoginAt = now;
+    user.lastActiveAt = now;
+    user.loginCount = (user.loginCount ?? 0) + 1;
+    recordActivity(db, {
+      req,
+      user,
+      action: 'auth.login',
+      entityType: 'user',
+      entityId: user.id,
+      description: `Signed in via email (@${user.username})`,
+    });
+    saveDb(db);
+
     const { token, expiresAt } = createSessionToken(user.id, 'user');
     res.json({
       token,
@@ -544,8 +654,10 @@ async function createApp() {
 
       let adminUser = db.users.find((u) => u.role === 'admin' && u.email === configuredEmail);
       if (!adminUser) {
+        const now = new Date().toISOString();
         adminUser = {
           id: secureId('adm'),
+          username: generateUniqueUsername(db, 'studio_admin'),
           name: 'Studio Admin',
           email: configuredEmail,
           phone: '',
@@ -553,15 +665,34 @@ async function createApp() {
           role: 'admin',
           authMethod: 'email',
           referralCode: secureReferralCode('ADMIN'),
-          joinedAt: new Date().toISOString(),
+          joinedAt: now,
+          updatedAt: now,
+          lastLoginAt: now,
+          lastActiveAt: now,
+          loginCount: 1,
           avatarUrl: PHOTOS.stylistJane,
         };
         db.users.unshift(adminUser);
         db.adminClaimed = true;
-        saveDb(db);
+      } else {
+        ensureUsernameOnUser(db, adminUser);
+        const now = new Date().toISOString();
+        adminUser.lastLoginAt = now;
+        adminUser.lastActiveAt = now;
+        adminUser.loginCount = (adminUser.loginCount ?? 0) + 1;
       }
 
       clearFailedLogins(lockKey);
+      recordActivity(db, {
+        req,
+        user: adminUser,
+        action: 'auth.admin_login',
+        entityType: 'user',
+        entityId: adminUser.id,
+        description: `Admin signed in (@${adminUser.username})`,
+      });
+      saveDb(db);
+
       const { token, expiresAt } = createSessionToken(adminUser.id, 'admin');
       res.json({
         token,
@@ -582,6 +713,21 @@ async function createApp() {
     }
 
     clearFailedLogins(lockKey);
+    ensureUsernameOnUser(db, admin);
+    const now = new Date().toISOString();
+    admin.lastLoginAt = now;
+    admin.lastActiveAt = now;
+    admin.loginCount = (admin.loginCount ?? 0) + 1;
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: 'auth.admin_login',
+      entityType: 'user',
+      entityId: admin.id,
+      description: `Admin signed in (@${admin.username})`,
+    });
+    saveDb(db);
+
     const { token, expiresAt } = createSessionToken(admin.id, 'admin');
     res.json({
       token,
@@ -595,6 +741,7 @@ async function createApp() {
   app.post('/api/auth/otp/send', otpLimiter, (req, res) => {
     const phone = sanitizeText(req.body?.phone, 24);
     const name = sanitizeText(req.body?.name, 80);
+    const username = normalizeUsername(req.body?.username);
     const referralCodeUsed = sanitizeText(req.body?.referralCodeUsed, 32).toUpperCase();
     if (!isValidPhone(phone)) {
       res.status(400).json({ error: 'Please enter a valid phone number.' });
@@ -609,6 +756,7 @@ async function createApp() {
       expiresAt: Date.now() + 5 * 60_000,
       attempts: 0,
       name: name || undefined,
+      username: username || undefined,
       referralCodeUsed: referralCodeUsed || undefined,
     });
 
@@ -654,8 +802,16 @@ async function createApp() {
     }
     if (!user) {
       const cleanName = challenge.name || `Client ${digits.slice(-4)}`;
+      const now = new Date().toISOString();
+      const chosenUsername =
+        challenge.username &&
+        isValidUsername(challenge.username) &&
+        !db.users.some((u) => (u.username || '').toLowerCase() === challenge.username)
+          ? challenge.username
+          : generateUniqueUsername(db, cleanName);
       user = {
         id: secureId('usr'),
+        username: chosenUsername,
         name: cleanName,
         email: '',
         phone,
@@ -664,12 +820,42 @@ async function createApp() {
         authMethod: 'phone',
         referralCode: secureReferralCode(cleanName),
         referredByCode: challenge.referralCodeUsed,
-        joinedAt: new Date().toISOString(),
+        joinedAt: now,
+        updatedAt: now,
+        lastLoginAt: now,
+        lastActiveAt: now,
+        loginCount: 1,
       };
       db.users.unshift(user);
       linkReferralIfValid(db, user, challenge.referralCodeUsed);
-      saveDb(db);
+      recordActivity(db, {
+        req,
+        user,
+        action: 'auth.otp_register',
+        entityType: 'user',
+        entityId: user.id,
+        description: `New user registered via phone OTP (@${user.username}, ${user.phone})`,
+        changes: [
+          { field: 'username', before: null, after: user.username },
+          { field: 'phone', before: null, after: user.phone },
+        ],
+      });
+    } else {
+      ensureUsernameOnUser(db, user);
+      const now = new Date().toISOString();
+      user.lastLoginAt = now;
+      user.lastActiveAt = now;
+      user.loginCount = (user.loginCount ?? 0) + 1;
+      recordActivity(db, {
+        req,
+        user,
+        action: 'auth.otp_login',
+        entityType: 'user',
+        entityId: user.id,
+        description: `Signed in via phone OTP (@${user.username})`,
+      });
     }
+    saveDb(db);
 
     const { token, expiresAt } = createSessionToken(user.id, 'user');
     res.json({
@@ -697,8 +883,10 @@ async function createApp() {
       return;
     }
     if (!user) {
+      const now = new Date().toISOString();
       user = {
         id: secureId('usr'),
+        username: generateUniqueUsername(db, name || email.split('@')[0]),
         name,
         email,
         phone: '',
@@ -707,12 +895,39 @@ async function createApp() {
         authMethod: 'google',
         referralCode: secureReferralCode(name),
         referredByCode: referralCodeUsed || undefined,
-        joinedAt: new Date().toISOString(),
+        joinedAt: now,
+        updatedAt: now,
+        lastLoginAt: now,
+        lastActiveAt: now,
+        loginCount: 1,
+        emailVerified: true,
       };
       db.users.unshift(user);
       linkReferralIfValid(db, user, referralCodeUsed);
-      saveDb(db);
+      recordActivity(db, {
+        req,
+        user,
+        action: 'auth.google_register',
+        entityType: 'user',
+        entityId: user.id,
+        description: `New user registered via Google (@${user.username})`,
+      });
+    } else {
+      ensureUsernameOnUser(db, user);
+      const now = new Date().toISOString();
+      user.lastLoginAt = now;
+      user.lastActiveAt = now;
+      user.loginCount = (user.loginCount ?? 0) + 1;
+      recordActivity(db, {
+        req,
+        user,
+        action: 'auth.google_login',
+        entityType: 'user',
+        entityId: user.id,
+        description: `Signed in via Google (@${user.username})`,
+      });
     }
+    saveDb(db);
 
     const { token, expiresAt } = createSessionToken(user.id, 'user');
     res.json({
@@ -749,6 +964,162 @@ async function createApp() {
       return;
     }
     res.json(buildScopedSnapshot({ uid: req.auth.uid, role: req.auth.role }));
+  });
+
+  // --- Profile Update (username, name, phone) with exact before/after change tracking ---
+  app.patch('/api/account/profile', requireAuth, (req: AuthenticatedRequest, res) => {
+    const db = getDb();
+    const user = db.users.find((u) => u.id === req.auth?.uid);
+    if (!user) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    const before = {
+      name: user.name,
+      username: ensureUsernameOnUser(db, user),
+      phone: user.phone,
+    };
+
+    const nextName =
+      req.body?.name !== undefined ? sanitizeText(req.body.name, 80) : user.name;
+    const nextUsername =
+      req.body?.username !== undefined
+        ? normalizeUsername(req.body.username)
+        : before.username;
+    const nextPhone =
+      req.body?.phone !== undefined ? sanitizeText(req.body.phone, 24) : user.phone;
+
+    if (nextName.length < 2) {
+      res.status(400).json({ error: 'Full name must be at least 2 characters.' });
+      return;
+    }
+    if (!isValidUsername(nextUsername)) {
+      res.status(400).json({
+        error: 'Username must be 3–30 characters using only letters, numbers, or underscores.',
+      });
+      return;
+    }
+    const usernameConflict = db.users.some(
+      (u) => u.id !== user.id && (u.username || '').toLowerCase() === nextUsername,
+    );
+    if (usernameConflict) {
+      res.status(409).json({ error: 'That username is already taken. Please try another.' });
+      return;
+    }
+    if (nextPhone && !isValidPhone(nextPhone)) {
+      res.status(400).json({ error: 'Please enter a valid phone number.' });
+      return;
+    }
+    const phoneDigits = normalizePhone(nextPhone);
+    if (
+      phoneDigits.length >= 7 &&
+      db.users.some((u) => u.id !== user.id && normalizePhone(u.phone) === phoneDigits)
+    ) {
+      res.status(409).json({ error: 'That phone number is already linked to another account.' });
+      return;
+    }
+
+    user.name = nextName;
+    user.username = nextUsername;
+    user.phone = nextPhone;
+    user.updatedAt = new Date().toISOString();
+
+    const changes = computeFieldChanges(
+      before,
+      { name: user.name, username: user.username, phone: user.phone },
+      ['name', 'username', 'phone'],
+    );
+    const activity = recordActivity(db, {
+      req,
+      user,
+      action: 'profile.updated',
+      entityType: 'user',
+      entityId: user.id,
+      description:
+        changes.length > 0
+          ? `Updated profile fields: ${changes.map((c) => c.field).join(', ')}`
+          : 'Saved profile with no field changes',
+      changes,
+    });
+    saveDb(db);
+
+    res.json({
+      user: sanitizeUserForClient(user),
+      activity,
+    });
+  });
+
+  // --- Safe Client Navigation Activity Log (allowlisted page.viewed only) ---
+  app.post('/api/activity', requireAuth, activityLimiter, (req: AuthenticatedRequest, res) => {
+    const db = getDb();
+    const user = db.users.find((u) => u.id === req.auth?.uid);
+    if (!user) {
+      res.status(401).json({ error: 'User not found.' });
+      return;
+    }
+    const pageId = req.body?.pageId as PageId;
+    if (!ALLOWED_PAGE_IDS.has(pageId)) {
+      res.status(400).json({ error: 'Unsupported page event.' });
+      return;
+    }
+    const entry = recordActivity(db, {
+      req,
+      user,
+      action: 'page.viewed',
+      entityType: 'page',
+      entityId: pageId,
+      description: `Visited "${pageId}" section`,
+      metadata: { page: pageId },
+    });
+    saveDb(db);
+    res.status(201).json({ activity: entry });
+  });
+
+  // --- RLS-Scoped Activity & Transaction Receipts ---
+  app.get('/api/activity', requireAuth, (req: AuthenticatedRequest, res) => {
+    if (!req.auth) {
+      res.status(401).json({ error: 'Unauthorized.' });
+      return;
+    }
+    const db = getDb();
+    const authPayload = { uid: req.auth.uid, role: req.auth.role, iat: 0, exp: 0, jti: '' };
+    const logs = scopeRowsForSession('activityLogs', db.activityLogs, authPayload);
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 200));
+    res.json({ activityLogs: logs.slice(0, limit) });
+  });
+
+  app.get('/api/receipts', requireAuth, (req: AuthenticatedRequest, res) => {
+    if (!req.auth) {
+      res.status(401).json({ error: 'Unauthorized.' });
+      return;
+    }
+    const db = getDb();
+    const authPayload = { uid: req.auth.uid, role: req.auth.role, iat: 0, exp: 0, jti: '' };
+    const receipts = scopeRowsForSession('receipts', db.receipts, authPayload);
+    res.json({ receipts });
+  });
+
+  // --- Admin: Full User Directory & Sanitized Database Backup Export ---
+  app.get('/api/admin/users', requireAdmin, (_req, res) => {
+    const db = getDb();
+    res.json({ users: buildUserDirectory(db) });
+  });
+
+  app.get('/api/admin/database/export', requireAdmin, (req: AuthenticatedRequest, res) => {
+    const db = getDb();
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: 'database.exported',
+      entityType: 'system',
+      description: 'Exported sanitized JSON database backup',
+    });
+    saveDb(db);
+    const exportPayload = buildSanitizedDatabaseExport(db);
+    res.setHeader('Content-Disposition', 'attachment; filename="janes-world-database-backup.json"');
+    res.json(exportPayload);
   });
 
   // --- User: Create Appointment (server recalculates price, 60% deposit & 40% balance) ---
@@ -840,6 +1211,20 @@ async function createApp() {
     db.referrals = db.referrals.map((r) =>
       r.referredUserId === user.id ? { ...r, status: 'booked' } : r,
     );
+    recordActivity(db, {
+      req,
+      user,
+      action: 'appointment.created',
+      entityType: 'appointment',
+      entityId: appointment.id,
+      description: `Booked ${appointment.serviceName} with ${appointment.stylistName} on ${appointment.date} at ${appointment.time}`,
+      changes: [
+        { field: 'service', before: null, after: appointment.serviceName },
+        { field: 'date', before: null, after: appointment.date },
+        { field: 'time', before: null, after: appointment.time },
+        { field: 'totalAmount', before: null, after: appointment.totalAmount },
+      ],
+    });
     saveDb(db);
     res.status(201).json({ appointment });
   });
@@ -862,10 +1247,27 @@ async function createApp() {
       res.status(400).json({ error: 'Please select a valid date and time.' });
       return;
     }
+    const prevDate = apt.date;
+    const prevTime = apt.time;
+    const prevStatus = apt.status;
     apt.requestedDate = newDate;
     apt.requestedTime = newTime;
     apt.status = 'reschedule_requested';
     apt.updatedAt = new Date().toISOString();
+    const actor = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: actor,
+      action: 'appointment.reschedule_requested',
+      entityType: 'appointment',
+      entityId: apt.id,
+      description: `Requested reschedule for ${apt.serviceName} to ${newDate} at ${newTime}`,
+      changes: [
+        { field: 'date', before: prevDate, after: newDate },
+        { field: 'time', before: prevTime, after: newTime },
+        { field: 'status', before: prevStatus, after: apt.status },
+      ],
+    });
     saveDb(db);
     res.json({ appointment: apt });
   });
@@ -881,8 +1283,19 @@ async function createApp() {
       res.status(403).json({ error: 'You cannot cancel another user’s appointment.' });
       return;
     }
+    const prevStatus = apt.status;
     apt.status = 'cancelled';
     apt.updatedAt = new Date().toISOString();
+    const actor = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: actor,
+      action: 'appointment.cancelled',
+      entityType: 'appointment',
+      entityId: apt.id,
+      description: `Cancelled appointment for ${apt.serviceName}`,
+      changes: [{ field: 'status', before: prevStatus, after: 'cancelled' }],
+    });
     saveDb(db);
     res.json({ appointment: apt });
   });
@@ -903,8 +1316,19 @@ async function createApp() {
       res.status(400).json({ error: 'Invalid balance payment date.' });
       return;
     }
+    const prevDueDate = apt.balanceDueDate ?? null;
     apt.balanceDueDate = dueDate;
     apt.updatedAt = new Date().toISOString();
+    const actor = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: actor,
+      action: 'appointment.balance_scheduled',
+      entityType: 'appointment',
+      entityId: apt.id,
+      description: `Updated balance due date for ${apt.serviceName} to ${dueDate}`,
+      changes: [{ field: 'balanceDueDate', before: prevDueDate, after: dueDate }],
+    });
     saveDb(db);
     res.json({ appointment: apt });
   });
@@ -988,8 +1412,23 @@ async function createApp() {
       apt.paymentStatus = 'deposit_pending';
       apt.updatedAt = new Date().toISOString();
     }
+    const receipt = createReceiptForPayment(db, user, apt, payment);
+    recordActivity(db, {
+      req,
+      user,
+      action: 'payment.submitted',
+      entityType: 'payment',
+      entityId: payment.id,
+      description: `Submitted ${payment.type.replace('_', ' ')} of ₦${payment.amount.toLocaleString()} for ${apt.serviceName} (Receipt ${receipt.receiptNumber})`,
+      metadata: {
+        receiptNumber: receipt.receiptNumber,
+        reference: payment.reference,
+        method: payment.method,
+        amount: payment.amount,
+      },
+    });
     saveDb(db);
-    res.status(201).json({ payment, appointment: apt });
+    res.status(201).json({ payment, receipt, appointment: apt });
   });
 
   // --- User: Request Refund (server computes exact 5% fee deduction) ---
@@ -1059,6 +1498,15 @@ async function createApp() {
     db.refunds.unshift(refund);
     apt.paymentStatus = 'refund_requested';
     apt.updatedAt = new Date().toISOString();
+    recordActivity(db, {
+      req,
+      user,
+      action: 'refund.requested',
+      entityType: 'refund',
+      entityId: refund.id,
+      description: `Requested refund of ₦${refund.netRefundAmount.toLocaleString()} net for ${apt.serviceName}`,
+      changes: [{ field: 'paymentStatus', before: 'deposit_confirmed', after: 'refund_requested' }],
+    });
     saveDb(db);
     res.status(201).json({ refund, appointment: apt });
   });
@@ -1109,6 +1557,14 @@ async function createApp() {
       stylist.reviewCount += 1;
       stylist.rating = Number((styScore / stylist.reviewCount).toFixed(2));
     }
+    recordActivity(db, {
+      req,
+      user,
+      action: 'review.created',
+      entityType: 'review',
+      entityId: review.id,
+      description: `Posted a ${rating}/5 review for ${service.name}`,
+    });
     saveDb(db);
     res.status(201).json({ review, service, stylist });
   });
@@ -1134,12 +1590,21 @@ async function createApp() {
       createdAt: new Date().toISOString(),
     };
     db.inquiries.unshift(inquiry);
+    const actor = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: actor,
+      action: 'inquiry.created',
+      entityType: 'inquiry',
+      entityId: inquiry.id,
+      description: `Sent inquiry: "${inquiry.subject}"`,
+    });
     saveDb(db);
     res.status(201).json({ inquiry });
   });
 
-  // --- Admin Routes (Strict requireAdmin + RLS) ---
-  app.patch('/api/admin/payments/:id', requireAdmin, (req, res) => {
+  // --- Admin Routes (Strict requireAdmin + RLS + full change-tracking audit log) ---
+  app.patch('/api/admin/payments/:id', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
     const pay = db.payments.find((p) => p.id === req.params.id);
     if (!pay) {
@@ -1151,6 +1616,7 @@ async function createApp() {
       res.status(400).json({ error: 'Invalid payment decision.' });
       return;
     }
+    const prevStatus = pay.status;
     pay.status = decision;
     pay.adminNote = sanitizeText(req.body?.note, 300) || undefined;
     pay.confirmedAt = new Date().toISOString();
@@ -1169,11 +1635,22 @@ async function createApp() {
       }
       apt.updatedAt = new Date().toISOString();
     }
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    const receipt = syncReceiptOnPaymentDecision(db, pay, apt, admin);
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: decision === 'confirmed' ? 'payment.confirmed' : 'payment.rejected',
+      entityType: 'payment',
+      entityId: pay.id,
+      description: `Admin marked ${pay.userName}'s payment of ₦${pay.amount.toLocaleString()} as ${decision}${receipt ? ` (Receipt ${receipt.receiptNumber})` : ''}`,
+      changes: [{ field: 'status', before: prevStatus, after: decision }],
+    });
     saveDb(db);
-    res.json({ payment: pay, appointment: apt });
+    res.json({ payment: pay, receipt, appointment: apt });
   });
 
-  app.patch('/api/admin/appointments/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/appointments/:id', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
     const apt = db.appointments.find((a) => a.id === req.params.id);
     if (!apt) {
@@ -1185,17 +1662,28 @@ async function createApp() {
       res.status(400).json({ error: 'Invalid appointment decision.' });
       return;
     }
+    const prevStatus = apt.status;
     if (decision === 'completed' && apt.status !== 'completed') {
       const st = db.stylists.find((s) => s.id === apt.stylistId);
       if (st) st.completedJobs += 1;
     }
     apt.status = decision;
     apt.updatedAt = new Date().toISOString();
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: 'appointment.status_changed',
+      entityType: 'appointment',
+      entityId: apt.id,
+      description: `Updated ${apt.userName}'s appointment (${apt.serviceName}) to ${decision}`,
+      changes: [{ field: 'status', before: prevStatus, after: decision }],
+    });
     saveDb(db);
     res.json({ appointment: apt });
   });
 
-  app.patch('/api/admin/appointments/:id/reschedule', requireAdmin, (req, res) => {
+  app.patch('/api/admin/appointments/:id/reschedule', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
     const apt = db.appointments.find((a) => a.id === req.params.id);
     if (!apt) {
@@ -1203,6 +1691,8 @@ async function createApp() {
       return;
     }
     const approve = Boolean(req.body?.approve);
+    const prevDate = apt.date;
+    const prevTime = apt.time;
     if (approve && apt.requestedDate && apt.requestedTime) {
       apt.date = apt.requestedDate;
       apt.time = apt.requestedTime;
@@ -1211,11 +1701,28 @@ async function createApp() {
     apt.requestedTime = undefined;
     apt.status = 'confirmed';
     apt.updatedAt = new Date().toISOString();
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: 'appointment.reschedule_reviewed',
+      entityType: 'appointment',
+      entityId: apt.id,
+      description: approve
+        ? `Approved reschedule for ${apt.userName} to ${apt.date} ${apt.time}`
+        : `Declined reschedule for ${apt.userName}; kept ${apt.date} ${apt.time}`,
+      changes: approve
+        ? [
+            { field: 'date', before: prevDate, after: apt.date },
+            { field: 'time', before: prevTime, after: apt.time },
+          ]
+        : undefined,
+    });
     saveDb(db);
     res.json({ appointment: apt });
   });
 
-  app.patch('/api/admin/refunds/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/refunds/:id', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
     const refund = db.refunds.find((r) => r.id === req.params.id);
     if (!refund) {
@@ -1227,6 +1734,7 @@ async function createApp() {
       res.status(400).json({ error: 'Invalid refund decision.' });
       return;
     }
+    const prevStatus = refund.status;
     refund.status = decision;
     refund.adminNote = sanitizeText(req.body?.note, 300) || undefined;
     refund.confirmedAt = new Date().toISOString();
@@ -1237,6 +1745,16 @@ async function createApp() {
       if (decision === 'confirmed') apt.status = 'cancelled';
       apt.updatedAt = new Date().toISOString();
     }
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: decision === 'confirmed' ? 'refund.confirmed' : 'refund.rejected',
+      entityType: 'refund',
+      entityId: refund.id,
+      description: `Refund for ${refund.userName} (₦${refund.netRefundAmount.toLocaleString()} net) marked ${decision}`,
+      changes: [{ field: 'status', before: prevStatus, after: decision }],
+    });
     saveDb(db);
     res.json({ refund, appointment: apt });
   });
@@ -1269,17 +1787,27 @@ async function createApp() {
       active: true,
     };
     db.services.unshift(service);
+    const admin = db.users.find((u) => u.id === (req as AuthenticatedRequest).auth?.uid);
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: 'service.created',
+      entityType: 'service',
+      entityId: service.id,
+      description: `Added service "${service.name}" (${service.category})`,
+    });
     saveDb(db);
     res.status(201).json({ service });
   });
 
-  app.put('/api/admin/services/:id', requireAdmin, (req, res) => {
+  app.put('/api/admin/services/:id', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
     const service = db.services.find((s) => s.id === req.params.id);
     if (!service) {
       res.status(404).json({ error: 'Service not found.' });
       return;
     }
+    const before = { ...service };
     const priceMin = Math.max(0, Math.round(Number(req.body?.priceMin) || service.priceMin));
     const priceMax = Math.max(priceMin, Math.round(Number(req.body?.priceMax) || priceMin));
     const category = req.body?.category as ServiceCategory;
@@ -1291,18 +1819,40 @@ async function createApp() {
     service.durationMins = Math.min(600, Math.max(15, Math.round(Number(req.body?.durationMins) || service.durationMins)));
     if (isSafeImageUrl(req.body?.imageUrl)) service.imageUrl = req.body.imageUrl;
     service.featured = Boolean(req.body?.featured);
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: 'service.updated',
+      entityType: 'service',
+      entityId: service.id,
+      description: `Updated service "${service.name}"`,
+      changes: computeFieldChanges(before, { ...service }, ['name', 'category', 'priceMin', 'priceMax', 'durationMins', 'featured']),
+    });
     saveDb(db);
     res.json({ service });
   });
 
-  app.delete('/api/admin/services/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/services/:id', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
+    const target = db.services.find((s) => s.id === req.params.id);
     db.services = db.services.filter((s) => s.id !== req.params.id);
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    if (target) {
+      recordActivity(db, {
+        req,
+        user: admin,
+        action: 'service.deleted',
+        entityType: 'service',
+        entityId: target.id,
+        description: `Deleted service "${target.name}"`,
+      });
+    }
     saveDb(db);
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/catalog', requireAdmin, (req, res) => {
+  app.post('/api/admin/catalog', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
     const name = sanitizeText(req.body?.name, 120);
     const category = req.body?.category as CatalogCategory;
@@ -1327,17 +1877,27 @@ async function createApp() {
       featured: true,
     };
     db.catalog.unshift(product);
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: 'catalog.created',
+      entityType: 'catalog',
+      entityId: product.id,
+      description: `Added catalog product "${product.name}" (₦${product.price.toLocaleString()})`,
+    });
     saveDb(db);
     res.status(201).json({ product });
   });
 
-  app.put('/api/admin/catalog/:id', requireAdmin, (req, res) => {
+  app.put('/api/admin/catalog/:id', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
     const product = db.catalog.find((p) => p.id === req.params.id);
     if (!product) {
       res.status(404).json({ error: 'Product not found.' });
       return;
     }
+    const before = { ...product };
     const category = req.body?.category as CatalogCategory;
     product.name = sanitizeText(req.body?.name, 120) || product.name;
     if (CATALOG_CATEGORIES.includes(category)) product.category = category;
@@ -1346,18 +1906,40 @@ async function createApp() {
     product.stock = Math.max(0, Math.round(Number(req.body?.stock) || 0));
     product.lengthOrSize = sanitizeText(req.body?.lengthOrSize, 60) || product.lengthOrSize;
     if (isSafeImageUrl(req.body?.imageUrl)) product.imageUrl = req.body.imageUrl;
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: 'catalog.updated',
+      entityType: 'catalog',
+      entityId: product.id,
+      description: `Updated catalog product "${product.name}"`,
+      changes: computeFieldChanges(before, { ...product }, ['name', 'category', 'price', 'stock', 'lengthOrSize']),
+    });
     saveDb(db);
     res.json({ product });
   });
 
-  app.delete('/api/admin/catalog/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/catalog/:id', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
+    const target = db.catalog.find((p) => p.id === req.params.id);
     db.catalog = db.catalog.filter((p) => p.id !== req.params.id);
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    if (target) {
+      recordActivity(db, {
+        req,
+        user: admin,
+        action: 'catalog.deleted',
+        entityType: 'catalog',
+        entityId: target.id,
+        description: `Deleted catalog product "${target.name}"`,
+      });
+    }
     saveDb(db);
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/stylists', requireAdmin, (req, res) => {
+  app.post('/api/admin/stylists', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
     const name = sanitizeText(req.body?.name, 80);
     const title = sanitizeText(req.body?.title, 80) || 'Senior Hairstylist';
@@ -1387,17 +1969,27 @@ async function createApp() {
       active: true,
     };
     db.stylists.push(stylist);
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: 'stylist.created',
+      entityType: 'stylist',
+      entityId: stylist.id,
+      description: `Added team member "${stylist.name}" (${stylist.title})`,
+    });
     saveDb(db);
     res.status(201).json({ stylist });
   });
 
-  app.put('/api/admin/stylists/:id', requireAdmin, (req, res) => {
+  app.put('/api/admin/stylists/:id', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
     const stylist = db.stylists.find((st) => st.id === req.params.id);
     if (!stylist) {
       res.status(404).json({ error: 'Stylist not found.' });
       return;
     }
+    const before = { ...stylist };
     stylist.name = sanitizeText(req.body?.name, 80) || stylist.name;
     stylist.title = sanitizeText(req.body?.title, 80) || stylist.title;
     stylist.bio = sanitizeText(req.body?.bio, 400);
@@ -1409,26 +2001,59 @@ async function createApp() {
     if (specialties.length > 0) stylist.specialties = specialties;
     if (isSafeImageUrl(req.body?.imageUrl)) stylist.imageUrl = req.body.imageUrl;
     stylist.recommended = Boolean(req.body?.recommended);
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: 'stylist.updated',
+      entityType: 'stylist',
+      entityId: stylist.id,
+      description: `Updated stylist "${stylist.name}"`,
+      changes: computeFieldChanges(before, { ...stylist }, ['name', 'title', 'experienceYears', 'specialties', 'recommended']),
+    });
     saveDb(db);
     res.json({ stylist });
   });
 
-  app.patch('/api/admin/inquiries/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/inquiries/:id', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
     const inq = db.inquiries.find((i) => i.id === req.params.id);
     if (!inq) {
       res.status(404).json({ error: 'Inquiry not found.' });
       return;
     }
+    const prevStatus = inq.status;
     inq.status = 'resolved';
     inq.adminReply = sanitizeText(req.body?.reply, 400) || 'Resolved by studio team.';
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    recordActivity(db, {
+      req,
+      user: admin,
+      action: 'inquiry.resolved',
+      entityType: 'inquiry',
+      entityId: inq.id,
+      description: `Resolved inquiry "${inq.subject}" from ${inq.name}`,
+      changes: [{ field: 'status', before: prevStatus, after: 'resolved' }],
+    });
     saveDb(db);
     res.json({ inquiry: inq });
   });
 
-  app.delete('/api/admin/reviews/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/reviews/:id', requireAdmin, (req: AuthenticatedRequest, res) => {
     const db = getDb();
+    const target = db.reviews.find((r) => r.id === req.params.id);
     db.reviews = db.reviews.filter((r) => r.id !== req.params.id);
+    const admin = db.users.find((u) => u.id === req.auth?.uid);
+    if (target) {
+      recordActivity(db, {
+        req,
+        user: admin,
+        action: 'review.deleted',
+        entityType: 'review',
+        entityId: target.id,
+        description: `Deleted review by ${target.userName} on ${target.serviceName}`,
+      });
+    }
     saveDb(db);
     res.json({ ok: true });
   });

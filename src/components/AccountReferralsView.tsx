@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
-import { Copy, Share2, Star } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Copy, History, Receipt, Share2, Star, UserCheck } from 'lucide-react';
 import { useApp } from '../store/AppContext';
-import { formatDateShort } from '../utils/format';
+import { formatDateShort, formatNaira, isValidImageUrl } from '../utils/format';
 
 export function AccountReferralsView() {
   const {
@@ -10,6 +10,9 @@ export function AccountReferralsView() {
     stylists,
     referrals,
     reviews,
+    receipts,
+    activityLogs,
+    updateProfile,
     submitReview,
     resendVerificationEmail,
     pushToast,
@@ -20,6 +23,33 @@ export function AccountReferralsView() {
   const [stylistId, setStylistId] = useState(stylists[0]?.id || '');
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
+
+  const [profileName, setProfileName] = useState(currentUser?.name || '');
+  const [profileUsername, setProfileUsername] = useState(currentUser?.username || '');
+  const [profilePhone, setProfilePhone] = useState(currentUser?.phone || '');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    setProfileName(currentUser.name);
+    setProfileUsername(currentUser.username || '');
+    setProfilePhone(currentUser.phone || '');
+  }, [currentUser]);
+
+  const handleProfileSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingProfile) return;
+    setSavingProfile(true);
+    try {
+      await updateProfile({
+        name: profileName.trim(),
+        username: profileUsername.trim().toLowerCase(),
+        phone: profilePhone.trim(),
+      });
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const inviteUrl = useMemo(() => {
     if (!currentUser) return '';
@@ -89,8 +119,11 @@ export function AccountReferralsView() {
           </h1>
           <p className="mt-1.5 text-[15px] text-[#665550] flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>
-              Signed in as <strong className="text-[#231714]">{currentUser.name}</strong> ·{' '}
-              {currentUser.email || currentUser.phone}
+              Signed in as <strong className="text-[#231714]">{currentUser.name}</strong>
+              {currentUser.username && (
+                <span className="text-[#806F69]"> (@{currentUser.username})</span>
+              )}{' '}
+              · {currentUser.email || currentUser.phone}
             </span>
             {currentUser.email && currentUser.role !== 'admin' && (
               currentUser.emailVerified ? (
@@ -115,6 +148,70 @@ export function AccountReferralsView() {
           Contact &amp; Studio Policies
         </button>
       </div>
+
+      {/* Profile Details (stored & change-tracked) */}
+      <section className="border border-[#E8E0DC] rounded-xl bg-white p-6 sm:p-7 space-y-5">
+        <div className="flex items-center gap-2">
+          <UserCheck className="w-5 h-5 text-[#0F766E]" aria-hidden="true" />
+          <div>
+            <h2 className="font-display text-xl font-bold text-[#231714]">Profile Details</h2>
+            <p className="text-xs text-[#665550]">
+              Keep your username and phone number up to date. Changes are recorded in your account
+              history.
+            </p>
+          </div>
+        </div>
+        <form onSubmit={handleProfileSave} className="grid sm:grid-cols-3 gap-4 items-end">
+          <div>
+            <label className="block text-xs font-semibold text-[#231714] mb-1">Full Name</label>
+            <input
+              type="text"
+              required
+              value={profileName}
+              onChange={(e) => setProfileName(e.target.value)}
+              className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] bg-[#FAF7F5] text-sm text-[#231714]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#231714] mb-1">Username</label>
+            <input
+              type="text"
+              required
+              value={profileUsername}
+              onChange={(e) =>
+                setProfileUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30))
+              }
+              placeholder="your_username"
+              className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] bg-[#FAF7F5] text-sm text-[#231714]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#231714] mb-1">Phone Number</label>
+            <input
+              type="tel"
+              value={profilePhone}
+              onChange={(e) => setProfilePhone(e.target.value)}
+              placeholder="e.g. 0803 123 4567"
+              className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] bg-[#FAF7F5] text-sm text-[#231714]"
+            />
+          </div>
+          <div className="sm:col-span-3 flex items-center justify-between gap-4 pt-1">
+            <p className="text-xs text-[#806F69] tabular-nums">
+              Member since {formatDateShort(currentUser.joinedAt)}
+              {currentUser.lastLoginAt
+                ? ` · Last sign-in ${formatDateShort(currentUser.lastLoginAt)}`
+                : ''}
+            </p>
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="px-5 py-2.5 rounded-lg bg-[#231714] hover:bg-[#E04843] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+            >
+              {savingProfile ? 'Saving...' : 'Save Profile Changes'}
+            </button>
+          </div>
+        </form>
+      </section>
 
       {/* Invite & Referral Link Section */}
       <section className="grid lg:grid-cols-12 gap-8">
@@ -314,6 +411,115 @@ export function AccountReferralsView() {
                     <span className="tabular-nums">{rev.rating}/5 stars</span>
                   </div>
                   <p className="text-sm text-[#4A3B36]">{rev.comment}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Transaction Receipts & Activity History (RLS-scoped to current user) */}
+      <section className="grid lg:grid-cols-12 gap-8 pt-6 border-t border-[#E8E0DC]">
+        <div className="lg:col-span-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-xl font-bold text-[#231714] inline-flex items-center gap-2">
+              <Receipt className="w-5 h-5 text-[#E04843]" aria-hidden="true" />
+              Transaction Receipts ({receipts.length})
+            </h2>
+          </div>
+          {receipts.length === 0 ? (
+            <div className="border border-[#E8E0DC] rounded-xl bg-[#FAF7F5] p-6 text-sm text-[#665550]">
+              Receipts for your deposits and balance payments are stored here automatically after
+              you submit a payment.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {receipts.slice(0, 12).map((rcp) => (
+                <div
+                  key={rcp.id}
+                  className="border border-[#E8E0DC] rounded-xl bg-white p-4 space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-sm text-[#231714] tabular-nums">
+                        {rcp.receiptNumber}
+                      </p>
+                      <p className="text-xs text-[#665550]">
+                        {rcp.serviceName} · Ref: {rcp.reference}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-display text-base font-bold text-[#231714] tabular-nums">
+                        {formatNaira(rcp.amount)}
+                      </p>
+                      <p
+                        className={`text-[11px] font-semibold capitalize ${
+                          rcp.status === 'confirmed'
+                            ? 'text-[#0F766E]'
+                            : rcp.status === 'rejected'
+                              ? 'text-[#C53631]'
+                              : 'text-[#B45309]'
+                        }`}
+                      >
+                        {rcp.status.replace('_', ' ')}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#806F69] tabular-nums">
+                    Issued {formatDateShort(rcp.issuedAt)} ·{' '}
+                    {rcp.method === 'bank_transfer'
+                      ? 'Bank Transfer'
+                      : `${rcp.cardBrand || 'Card'} •••• ${rcp.cardLast4 || '0000'}`}
+                    {rcp.remainingBalance !== undefined
+                      ? ` · Balance ${formatNaira(rcp.remainingBalance)}`
+                      : ''}
+                  </p>
+                  {rcp.receiptImage && isValidImageUrl(rcp.receiptImage) && (
+                    <img
+                      src={rcp.receiptImage}
+                      alt={`Receipt ${rcp.receiptNumber}`}
+                      className="max-h-32 rounded-lg border border-[#E8E0DC] object-contain"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-6 space-y-4">
+          <h2 className="font-display text-xl font-bold text-[#231714] inline-flex items-center gap-2">
+            <History className="w-5 h-5 text-[#0F766E]" aria-hidden="true" />
+            Account Activity &amp; Changes ({activityLogs.length})
+          </h2>
+          {activityLogs.length === 0 ? (
+            <div className="border border-[#E8E0DC] rounded-xl bg-[#FAF7F5] p-6 text-sm text-[#665550]">
+              Your bookings, profile updates, and payment actions will appear here.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#F0EAE7] border border-[#E8E0DC] rounded-xl bg-white max-h-[420px] overflow-y-auto">
+              {activityLogs.slice(0, 30).map((log) => (
+                <div key={log.id} className="p-3.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#806F69] tabular-nums">
+                    <span className="font-semibold text-[#231714] capitalize">
+                      {log.action.replace('.', ' · ').replace(/_/g, ' ')}
+                    </span>
+                    <span>{new Date(log.createdAt).toLocaleString()}</span>
+                  </div>
+                  <p className="text-xs text-[#4A3B36]">{log.description}</p>
+                  {log.changes && log.changes.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {log.changes.map((ch, idx) => (
+                        <span
+                          key={`${log.id}-${ch.field}-${idx}`}
+                          className="text-[11px] px-2 py-0.5 rounded bg-[#FAF7F5] border border-[#E8E0DC] text-[#4A3B36]"
+                        >
+                          <strong>{ch.field}:</strong> {String(ch.before ?? '—')} →{' '}
+                          {String(ch.after ?? '—')}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

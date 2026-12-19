@@ -4,6 +4,7 @@ export type AuthMethod = 'email' | 'phone' | 'google';
 
 export interface UserAccount {
   id: string;
+  username: string;
   name: string;
   email: string;
   phone: string;
@@ -14,9 +15,109 @@ export interface UserAccount {
   referredByCode?: string;
   avatarUrl?: string;
   joinedAt: string;
+  updatedAt?: string;
+  lastLoginAt?: string;
+  lastActiveAt?: string;
+  loginCount?: number;
   emailVerified?: boolean;
   emailVerificationTokenHash?: string;
   emailVerificationExpiresAt?: number;
+}
+
+export interface ActivityChange {
+  field: string;
+  before: string | number | boolean | null;
+  after: string | number | boolean | null;
+}
+
+export type ActivityEntityType =
+  | 'user'
+  | 'appointment'
+  | 'payment'
+  | 'receipt'
+  | 'refund'
+  | 'review'
+  | 'inquiry'
+  | 'service'
+  | 'catalog'
+  | 'stylist'
+  | 'page'
+  | 'system';
+
+export interface ActivityLog {
+  id: string;
+  userId?: string;
+  userName: string;
+  username?: string;
+  userRole: UserRole | 'guest';
+  action: string;
+  entityType: ActivityEntityType;
+  entityId?: string;
+  description: string;
+  changes?: ActivityChange[];
+  metadata?: Record<string, string | number | boolean | null>;
+  ipHash?: string;
+  userAgent?: string;
+  createdAt: string;
+}
+
+export type ReceiptStatus = 'pending_verification' | 'confirmed' | 'rejected';
+
+export interface TransactionReceipt {
+  id: string;
+  receiptNumber: string;
+  paymentId: string;
+  appointmentId: string;
+  userId: string;
+  userName: string;
+  username?: string;
+  userEmail?: string;
+  userPhone?: string;
+  serviceName: string;
+  stylistName?: string;
+  appointmentDate?: string;
+  appointmentTime?: string;
+  paymentType: PaymentType;
+  method: PaymentMethod;
+  amount: number;
+  totalAppointmentAmount?: number;
+  totalPaidToDate?: number;
+  remainingBalance?: number;
+  currency: 'NGN';
+  reference: string;
+  transferSenderName?: string;
+  receiptImage?: string;
+  cardBrand?: string;
+  cardLast4?: string;
+  status: ReceiptStatus;
+  adminNote?: string;
+  confirmedByUserId?: string;
+  confirmedByName?: string;
+  issuedAt: string;
+  confirmedAt?: string;
+  updatedAt: string;
+}
+
+export interface UserDirectoryRecord {
+  id: string;
+  username: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: UserRole;
+  authMethod: AuthMethod;
+  referralCode: string;
+  referredByCode?: string;
+  emailVerified: boolean;
+  joinedAt: string;
+  updatedAt?: string;
+  lastLoginAt?: string;
+  lastActiveAt?: string;
+  loginCount: number;
+  appointmentCount: number;
+  confirmedSpent: number;
+  receiptCount: number;
+  activityCount: number;
 }
 
 export interface EmailVerificationNotice {
