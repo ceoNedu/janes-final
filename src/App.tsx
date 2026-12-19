@@ -18,6 +18,7 @@ import { PaymentsRefundsView } from './components/PaymentsRefundsView';
 import { ServicesView } from './components/ServicesView';
 import { ToastContainer } from './components/ToastContainer';
 import { AppProvider, useApp } from './store/AppContext';
+import { ThemeProvider } from './store/ThemeContext';
 
 function StudioShell() {
   const { currentUser, activePage } = useApp();
@@ -33,7 +34,7 @@ function StudioShell() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#231714]">
+    <div className="min-h-screen flex flex-col bg-white dark:bg-[#140F0D] text-[#231714] dark:text-[#F5EFEA] transition-colors duration-200">
       <Navbar />
       <EmailVerificationBanner />
       <main className="flex-1">
@@ -55,8 +56,10 @@ function StudioShell() {
 
 export default function App() {
   return (
-    <AppProvider>
-      <StudioShell />
-    </AppProvider>
+    <ThemeProvider>
+      <AppProvider>
+        <StudioShell />
+      </AppProvider>
+    </ThemeProvider>
   );
 }

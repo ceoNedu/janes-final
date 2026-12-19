@@ -62,7 +62,6 @@ interface AdminStatus {
   loading: boolean;
   configured: boolean;
   envOverride: boolean;
-  adminEmailHint: string;
 }
 
 interface AuthResult {
@@ -224,7 +223,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     loading: true,
     configured: true,
     envOverride: false,
-    adminEmailHint: 'admin@janesworld.ng',
   });
   const [activePage, setActivePage] = useState<PageId>('home');
   const [bookingPrefill, setBookingPrefill] = useState<BookingPrefill>({});
@@ -281,14 +279,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const data = await parseJsonSafe<{
         configured?: boolean;
         envOverride?: boolean;
-        adminEmailHint?: string;
       }>(res);
       if (res.ok && data) {
         setAdminStatus({
           loading: false,
           configured: Boolean(data.configured),
           envOverride: Boolean(data.envOverride),
-          adminEmailHint: data.adminEmailHint || 'admin@janesworld.ng',
         });
         return;
       }

@@ -1,13 +1,14 @@
 import { STUDIO_CONTACT } from '../data/seedData';
 import { useApp } from '../store/AppContext';
+import { ThemeToggle } from './ThemeToggle';
 
 export function Footer() {
   const { navigate, isAdmin } = useApp();
 
   return (
-    <footer className="bg-[#231714] text-white mt-20">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid grid-cols-1 md:grid-cols-12 gap-10">
-        <div className="md:col-span-4 space-y-4">
+    <footer className="bg-[#231714] dark:bg-[#0D0908] text-white mt-20 border-t border-transparent dark:border-[#2C221E]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10">
+        <div className="lg:col-span-4 space-y-4">
           <span className="font-display text-2xl font-bold tracking-tight text-white">
             Jane&apos;s World
           </span>
@@ -15,9 +16,13 @@ export function Footer() {
             Modern hair and grooming studio delivering flawless wig installations, knotless braids,
             natural hair maintenance, and sharp haircuts for men and children.
           </p>
+          <div className="pt-2 space-y-2">
+            <p className="text-xs font-semibold tracking-wider text-white/60">Appearance</p>
+            <ThemeToggle variant="dark-surface" />
+          </div>
         </div>
 
-        <div className="md:col-span-2 space-y-3">
+        <div className="lg:col-span-2 space-y-3">
           <h3 className="text-xs font-semibold tracking-wider text-white/60">Explore</h3>
           <ul className="space-y-2.5 text-sm text-white/85">
             <li>
@@ -43,7 +48,7 @@ export function Footer() {
           </ul>
         </div>
 
-        <div className="md:col-span-3 space-y-3">
+        <div className="lg:col-span-3 space-y-3">
           <h3 className="text-xs font-semibold tracking-wider text-white/60">Client Care</h3>
           <ul className="space-y-2.5 text-sm text-white/85">
             <li>
@@ -96,7 +101,7 @@ export function Footer() {
           </ul>
         </div>
 
-        <div className="md:col-span-3 space-y-3">
+        <div className="lg:col-span-3 space-y-3">
           <h3 className="text-xs font-semibold tracking-wider text-white/60">Visit Studio</h3>
           <div className="space-y-2 text-sm text-white/80 leading-relaxed">
             <p>{STUDIO_CONTACT.address}</p>

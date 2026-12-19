@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
@@ -23,6 +24,24 @@
     color: var(--color-espresso);
     background-color: #ffffff;
     scroll-behavior: smooth;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color: #f5efea;
+    background-color: #140f0d;
+    color-scheme: dark;
+  }
+
+  html.dark body {
+    background-color: #140f0d;
+    color: #f5efea;
+  }
+
+  html.dark input,
+  html.dark select,
+  html.dark textarea {
+    color-scheme: dark;
   }
 
   h1,
@@ -64,6 +83,10 @@
 .card-lift:hover {
   transform: translateY(-2px);
   box-shadow: 0 12px 30px -14px rgba(35, 23, 20, 0.16);
+}
+
+html.dark .card-lift:hover {
+  box-shadow: 0 14px 32px -14px rgba(0, 0, 0, 0.55);
 }
 
 @keyframes viewFadeIn {

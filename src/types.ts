@@ -335,4 +335,6 @@ export interface BookingPrefill {
   serviceId?: string;
   stylistId?: string;
   catalogProductId?: string;
+  serviceCategory?: ServiceCategory;
+  catalogCategory?: CatalogCategory;
 }

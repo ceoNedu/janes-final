@@ -32,7 +32,7 @@ export function StudioImage({
   const safeSrc = isValidImageUrl(src) ? src : '';
 
   return (
-    <div className={`relative overflow-hidden bg-[#F5EEEC] ${containerClassName}`}>
+    <div className={`relative overflow-hidden bg-[#F5EEEC] dark:bg-[#261D1A] ${containerClassName}`}>
       {!failed && safeSrc ? (
         <img
           src={safeSrc}
@@ -43,7 +43,7 @@ export function StudioImage({
           className={`w-full h-full object-cover object-center transition-transform duration-300 ease-out ${className}`}
         />
       ) : (
-        <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#FAF3F0] via-[#F2E7E3] to-[#EADAD4] text-[#665550] p-4 text-center">
+        <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#FAF3F0] via-[#F2E7E3] to-[#EADAD4] dark:from-[#2A201C] dark:via-[#221916] dark:to-[#1B1412] text-[#665550] dark:text-[#B8A9A1] p-4 text-center">
           <Scissors className="w-6 h-6 text-[#E04843]" aria-hidden="true" />
           <span className="text-xs font-medium tracking-tight max-w-[180px] truncate">
             {fallbackLabel || alt}

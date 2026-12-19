@@ -318,7 +318,6 @@ async function createApp() {
     res.json({
       configured: envOverride || db.adminClaimed || hasAdminUser,
       envOverride,
-      adminEmailHint: getConfiguredAdminEmail(),
     });
   });
 
@@ -879,7 +878,7 @@ async function createApp() {
     const db = getDb();
     let user = db.users.find((u) => u.email.toLowerCase() === email);
     if (user && user.role === 'admin') {
-      res.status(403).json({ error: 'Admin accounts must sign in via the Admin Login tab.' });
+      res.status(403).json({ error: 'Please sign in with your email and password.' });
       return;
     }
     if (!user) {

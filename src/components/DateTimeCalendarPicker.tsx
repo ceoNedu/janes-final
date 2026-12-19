@@ -135,10 +135,10 @@ export function DateTimeCalendarPicker({
       <div
         className={`${
           compact ? '' : 'md:col-span-7'
-        } rounded-xl border border-[#E8E0DC] bg-white p-4 space-y-3`}
+        } rounded-xl border border-[#E8E0DC] dark:border-[#322723] bg-white dark:bg-[#1C1614] p-4 space-y-3`}
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-sm font-bold text-[#231714]">
+          <div className="flex items-center gap-1.5 text-sm font-bold text-[#231714] dark:text-[#F5EFEA]">
             <Calendar className="w-4 h-4 text-[#E04843]" aria-hidden="true" />
             <span>
               {MONTHS[viewMonth]} {viewYear}
@@ -150,7 +150,7 @@ export function DateTimeCalendarPicker({
               onClick={goPrevMonth}
               disabled={!canGoPrev}
               aria-label="Previous month"
-              className="p-1.5 rounded-lg border border-[#E8E0DC] hover:bg-[#FAF7F5] disabled:opacity-35 disabled:cursor-not-allowed text-[#231714]"
+              className="p-2 rounded-lg border border-[#E8E0DC] dark:border-[#3A2D28] hover:bg-[#FAF7F5] dark:hover:bg-[#261D1A] disabled:opacity-35 disabled:cursor-not-allowed text-[#231714] dark:text-[#F5EFEA]"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -158,7 +158,7 @@ export function DateTimeCalendarPicker({
               type="button"
               onClick={goNextMonth}
               aria-label="Next month"
-              className="p-1.5 rounded-lg border border-[#E8E0DC] hover:bg-[#FAF7F5] text-[#231714]"
+              className="p-2 rounded-lg border border-[#E8E0DC] dark:border-[#3A2D28] hover:bg-[#FAF7F5] dark:hover:bg-[#261D1A] text-[#231714] dark:text-[#F5EFEA]"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -167,7 +167,7 @@ export function DateTimeCalendarPicker({
 
         <div className="grid grid-cols-7 gap-1 text-center">
           {WEEKDAYS.map((wd) => (
-            <div key={wd} className="py-1 text-[11px] font-semibold text-[#806F69]">
+            <div key={wd} className="py-1 text-[11px] font-semibold text-[#806F69] dark:text-[#A3938B]">
               {wd}
             </div>
           ))}
@@ -187,21 +187,21 @@ export function DateTimeCalendarPicker({
                 onClick={() => onDateChange(cell.iso)}
                 aria-label={`Select ${cell.iso}`}
                 aria-pressed={selected}
-                className={`relative h-9 rounded-lg text-xs font-semibold tabular-nums transition-colors flex flex-col items-center justify-center ${
+                className={`relative h-10 rounded-lg text-xs font-semibold tabular-nums transition-colors flex flex-col items-center justify-center ${
                   disabled
-                    ? 'text-[#C9BDB8] cursor-not-allowed'
+                    ? 'text-[#C9BDB8] dark:text-[#574842] cursor-not-allowed'
                     : selected
                       ? 'bg-[#E04843] text-white shadow-sm'
                       : isToday
-                        ? 'border border-[#E04843] text-[#C53631] hover:bg-[#FDF0EF]'
-                        : 'text-[#231714] hover:bg-[#FAF7F5]'
+                        ? 'border border-[#E04843] text-[#C53631] dark:text-[#F89C98] hover:bg-[#FDF0EF] dark:hover:bg-[#E04843]/15'
+                        : 'text-[#231714] dark:text-[#EDE4DF] hover:bg-[#FAF7F5] dark:hover:bg-[#2A201D]'
                 }`}
               >
                 <span>{cell.day}</span>
                 {hasBookings && !disabled && (
                   <span
                     className={`absolute bottom-1 w-1 h-1 rounded-full ${
-                      selected ? 'bg-white' : 'bg-[#0F766E]'
+                      selected ? 'bg-white' : 'bg-[#0F766E] dark:bg-[#2DD4BF]'
                     }`}
                     aria-hidden="true"
                   />
@@ -211,10 +211,10 @@ export function DateTimeCalendarPicker({
           })}
         </div>
 
-        <div className="pt-2 border-t border-[#F0EAE7] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#665550]">
+        <div className="pt-2 border-t border-[#F0EAE7] dark:border-[#2E2420] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#665550] dark:text-[#B8A9A1]">
           <span>Tap any day on the calendar</span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E]" aria-hidden="true" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E] dark:bg-[#2DD4BF]" aria-hidden="true" />
             Stylist has bookings
           </span>
         </div>
@@ -223,7 +223,7 @@ export function DateTimeCalendarPicker({
       {/* Manual date + preset slots + manual time input */}
       <div className={`${compact ? '' : 'md:col-span-5'} space-y-4`}>
         <div>
-          <label className="block text-xs font-semibold text-[#231714] mb-1.5">
+          <label className="block text-xs font-semibold text-[#231714] dark:text-[#EDE4DF] mb-1.5">
             Or Type / Pick Exact Date
           </label>
           <input
@@ -234,12 +234,12 @@ export function DateTimeCalendarPicker({
             onChange={(e) => {
               if (e.target.value) onDateChange(e.target.value);
             }}
-            className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] bg-white text-sm tabular-nums text-[#231714]"
+            className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] dark:border-[#3A2D28] bg-white dark:bg-[#1C1614] text-sm tabular-nums text-[#231714] dark:text-[#F5EFEA]"
           />
         </div>
 
         <div>
-          <label className="flex items-center gap-1.5 text-xs font-semibold text-[#231714] mb-1.5">
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-[#231714] dark:text-[#EDE4DF] mb-1.5">
             <Clock className="w-3.5 h-3.5 text-[#E04843]" aria-hidden="true" />
             <span>Manual Preferred Time</span>
           </label>
@@ -252,9 +252,15 @@ export function DateTimeCalendarPicker({
                 onTimeChange(formatTime24To12(e.target.value));
               }
             }}
-            className="w-full h-11 px-3.5 rounded-lg border border-[#E8E0DC] bg-white text-sm tabular-nums text-[#231714]"
+            className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] dark:border-[#3A2D28] bg-white dark:bg-[#1C1614] text-sm tabular-nums text-[#231714] dark:text-[#F5EFEA]"
           />
-          <p className={`mt-1 text-[11px] ${isCustomTaken ? 'text-[#C53631] font-medium' : 'text-[#806F69]'}`}>
+          <p
+            className={`mt-1 text-[11px] ${
+              isCustomTaken
+                ? 'text-[#C53631] dark:text-[#F89C98] font-medium'
+                : 'text-[#806F69] dark:text-[#A3938B]'
+            }`}
+          >
             {isCustomTaken
               ? `${time} is already reserved for this stylist. Please pick another time.`
               : `Selected time: ${time} (studio hours 8:30 AM – 7:30 PM)`}
@@ -262,7 +268,7 @@ export function DateTimeCalendarPicker({
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#231714] mb-2">
+          <label className="block text-xs font-semibold text-[#231714] dark:text-[#EDE4DF] mb-2">
             Quick Studio Time Slots
           </label>
           <div className={`grid ${compact ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
@@ -275,12 +281,12 @@ export function DateTimeCalendarPicker({
                   type="button"
                   disabled={taken}
                   onClick={() => onTimeChange(slot)}
-                  className={`py-2 px-2.5 rounded-lg border text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
+                  className={`py-2.5 px-2.5 rounded-xl border text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
                     taken
-                      ? 'border-[#F0EAE7] bg-[#FAF7F5] text-[#B5A7A2] line-through cursor-not-allowed'
+                      ? 'border-[#F0EAE7] dark:border-[#2C221E] bg-[#FAF7F5] dark:bg-[#1B1513] text-[#B5A7A2] dark:text-[#5F5049] line-through cursor-not-allowed'
                       : selected
-                        ? 'border-[#231714] bg-[#231714] text-white'
-                        : 'border-[#E8E0DC] bg-white text-[#231714] hover:border-[#231714]'
+                        ? 'border-[#231714] dark:border-[#E04843] bg-[#231714] dark:bg-[#E04843] text-white'
+                        : 'border-[#E8E0DC] dark:border-[#3A2D28] bg-white dark:bg-[#1C1614] text-[#231714] dark:text-[#EDE4DF] hover:border-[#231714] dark:hover:border-[#C5B8B1]'
                   }`}
                 >
                   {slot}

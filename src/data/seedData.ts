@@ -6,16 +6,16 @@ import type {
   Stylist,
 } from '../types.ts';
 
-// Verified Pexels real human photography URLs (no AI-generated images).
+// Verified real human, salon, barber, and product photography sourced from Pexels.
 export const PHOTOS = {
   heroSalon:
-    'https://images.pexels.com/photos/7755536/pexels-photo-7755536.jpeg?auto=compress&cs=tinysrgb&w=1400',
+    'https://images.pexels.com/photos/7755536/pexels-photo-7755536.jpeg?auto=compress&cs=tinysrgb&w=1200',
   authStudio:
     'https://images.pexels.com/photos/705255/pexels-photo-705255.jpeg?auto=compress&cs=tinysrgb&w=1200',
   wigInstall:
-    'https://images.pexels.com/photos/6923241/pexels-photo-6923241.jpeg?auto=compress&cs=tinysrgb&w=900',
+    'https://images.pexels.com/photos/6954127/pexels-photo-6954127.jpeg?auto=compress&cs=tinysrgb&w=900',
   knotlessWithAttach:
-    'https://images.pexels.com/photos/8422336/pexels-photo-8422336.jpeg?auto=compress&cs=tinysrgb&w=900',
+    'https://images.pexels.com/photos/13767165/pexels-photo-13767165.jpeg?auto=compress&cs=tinysrgb&w=900',
   knotlessWithoutAttach:
     'https://images.pexels.com/photos/36587243/pexels-photo-36587243.jpeg?auto=compress&cs=tinysrgb&w=900',
   packingGel:
@@ -29,15 +29,15 @@ export const PHOTOS = {
   hairMaintenance:
     'https://images.pexels.com/photos/3993461/pexels-photo-3993461.jpeg?auto=compress&cs=tinysrgb&w=900',
   maleHaircut:
-    'https://images.pexels.com/photos/4625626/pexels-photo-4625626.jpeg?auto=compress&cs=tinysrgb&w=900',
+    'https://images.pexels.com/photos/7447146/pexels-photo-7447146.jpeg?auto=compress&cs=tinysrgb&w=900',
   childHaircut:
     'https://images.pexels.com/photos/36741613/pexels-photo-36741613.jpeg?auto=compress&cs=tinysrgb&w=900',
   longWavyHair:
-    'https://images.pexels.com/photos/3880274/pexels-photo-3880274.jpeg?auto=compress&cs=tinysrgb&w=900',
+    'https://images.pexels.com/photos/2269878/pexels-photo-2269878.jpeg?auto=compress&cs=tinysrgb&w=900',
   curlyWig:
     'https://images.pexels.com/photos/4718638/pexels-photo-4718638.jpeg?auto=compress&cs=tinysrgb&w=900',
   hairOilBottles:
-    'https://images.pexels.com/photos/4408447/pexels-photo-4408447.jpeg?auto=compress&cs=tinysrgb&w=900',
+    'https://images.pexels.com/photos/40557468/pexels-photo-40557468.jpeg?auto=compress&cs=tinysrgb&w=900',
   careProducts:
     'https://images.pexels.com/photos/7440140/pexels-photo-7440140.jpeg?auto=compress&cs=tinysrgb&w=900',
   salonInterior:
@@ -55,7 +55,7 @@ export const PHOTOS = {
   stylistChisom:
     'https://images.pexels.com/photos/5368632/pexels-photo-5368632.jpeg?auto=compress&cs=tinysrgb&w=700',
   fadeRear:
-    'https://images.pexels.com/photos/6487911/pexels-photo-6487911.jpeg?auto=compress&cs=tinysrgb&w=900',
+    'https://images.pexels.com/photos/32351046/pexels-photo-32351046.jpeg?auto=compress&cs=tinysrgb&w=900',
   kidChair:
     'https://images.pexels.com/photos/7697363/pexels-photo-7697363.jpeg?auto=compress&cs=tinysrgb&w=900',
 };
