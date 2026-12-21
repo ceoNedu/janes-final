@@ -11,6 +11,7 @@ import {
   hasEnvAdminPassword,
   saveDb,
 } from './src/server/db.ts';
+import { checkSupabaseStatus } from './src/server/supabase.ts';
 import {
   createEmailVerificationToken,
   hashVerificationToken,
@@ -91,6 +92,7 @@ const ALLOWED_PAGE_IDS = new Set<PageId>([
   'admin',
 ]);
 
+dotenv.config({ path: '.env.local' });
 dotenv.config();
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -2055,6 +2057,15 @@ async function createApp() {
     }
     saveDb(db);
     res.json({ ok: true });
+  });
+
+  app.get('/api/admin/supabase-status', requireAdmin, async (_req: AuthenticatedRequest, res) => {
+    try {
+      const report = await checkSupabaseStatus();
+      res.json(report);
+    } catch {
+      res.status(502).json({ error: 'Could not reach Supabase right now.' });
+    }
   });
 
   // Fallback 404 for unknown API routes
