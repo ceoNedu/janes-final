@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { UserAccount } from '../types.ts';
+import { getDb } from './db.ts';
 import { verifySessionToken } from './security.ts';
 import type { SessionPayload } from './security.ts';
 
@@ -21,6 +22,22 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
   if (!payload) {
     res.status(401).json({ error: 'Authentication required. Please sign in again.' });
     return;
+  }
+  if (payload.role === 'user') {
+    const db = getDb();
+    const user = db.users.find((u) => u.id === payload.uid);
+    if (!user) {
+      res.status(401).json({ error: 'Account no longer exists. Please sign in again.' });
+      return;
+    }
+    if (user.authMethod === 'email' && user.emailVerified === false) {
+      res.status(403).json({
+        error: 'Please verify your email address before accessing Jane’s World.',
+        requiresVerification: true,
+        pendingEmail: user.email,
+      });
+      return;
+    }
   }
   req.auth = payload;
   next();

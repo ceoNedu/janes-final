@@ -67,6 +67,15 @@ interface AdminStatus {
 interface AuthResult {
   ok: boolean;
   error?: string;
+  requiresVerification?: boolean;
+  pendingEmail?: string;
+  pendingName?: string;
+}
+
+interface PendingEmailVerification {
+  email: string;
+  name: string;
+  notice?: EmailVerificationNotice;
 }
 
 interface OtpSendResult {
@@ -80,7 +89,6 @@ interface RegisterUserInput {
   name: string;
   username?: string;
   email: string;
-  phone: string;
   password: string;
   authMethod: AuthMethod;
   referralCodeUsed?: string;
@@ -124,6 +132,17 @@ interface AuthResponseBody {
   emailVerification?: EmailVerificationNotice;
 }
 
+interface RegisterResponseBody {
+  requiresVerification?: boolean;
+  pendingEmail?: string;
+  pendingName?: string;
+  emailVerification?: EmailVerificationNotice;
+  token?: string;
+  expiresAt?: number;
+  user?: PublicUser;
+  snapshot?: StudioSnapshot;
+}
+
 interface AppContextValue {
   // Navigation
   activePage: PageId;
@@ -146,9 +165,11 @@ interface AppContextValue {
   loginAdmin: (email: string, password: string) => Promise<AuthResult>;
   logout: () => Promise<void>;
   verificationNotice: EmailVerificationNotice | null;
+  pendingVerification: PendingEmailVerification | null;
+  clearPendingVerification: () => void;
   dismissVerificationNotice: () => void;
   verifyEmailToken: (rawToken: string) => Promise<AuthResult>;
-  resendVerificationEmail: () => Promise<AuthResult>;
+  resendVerificationEmail: (emailOverride?: string) => Promise<AuthResult>;
   updateProfile: (input: { name: string; username: string; phone: string }) => Promise<AuthResult>;
 
   // Data collections (RLS-scoped by server)
@@ -228,6 +249,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [bookingPrefill, setBookingPrefill] = useState<BookingPrefill>({});
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [verificationNotice, setVerificationNotice] = useState<EmailVerificationNotice | null>(null);
+  const [pendingVerification, setPendingVerification] =
+    useState<PendingEmailVerification | null>(null);
   const [userDirectory, setUserDirectory] = useState<UserDirectoryRecord[]>([]);
   const [capturedRefCode] = useState<string>(() => {
     try {
@@ -303,7 +326,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async <T,>(
       path: string,
       options: RequestInit = {},
-    ): Promise<{ ok: true; data: T } | { ok: false; error: string; status: number }> => {
+    ): Promise<
+      | { ok: true; data: T }
+      | {
+          ok: false;
+          error: string;
+          status: number;
+          requiresVerification?: boolean;
+          pendingEmail?: string;
+          pendingName?: string;
+        }
+    > => {
       const headers = new Headers(options.headers);
       if (options.body && !headers.has('Content-Type')) {
         headers.set('Content-Type', 'application/json');
@@ -318,7 +351,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           headers,
           cache: 'no-store',
         });
-        const body = await parseJsonSafe<T & { error?: string }>(res);
+        const body = await parseJsonSafe<
+          T & {
+            error?: string;
+            requiresVerification?: boolean;
+            pendingEmail?: string;
+            pendingName?: string;
+          }
+        >(res);
         if (!res.ok) {
           const message =
             body?.error ||
@@ -326,12 +366,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ? 'Too many requests. Please wait briefly and try again.'
               : res.status === 403
                 ? 'Access denied.'
-                : 'Request failed. Please try again.');
+                : res.status === 404 || res.status === 405
+                  ? `Sign-in server endpoint unavailable (HTTP ${res.status}). Make sure the backend server is running.`
+                  : `Request failed (HTTP ${res.status}). Please try again.`);
           if (res.status === 401 && sessionToken) {
             clearSessionState();
             pushToast('Your session expired. Please sign in again.', 'info');
           }
-          return { ok: false, error: message, status: res.status };
+          return {
+            ok: false,
+            error: message,
+            status: res.status,
+            ...(body?.requiresVerification
+              ? {
+                  requiresVerification: true,
+                  pendingEmail: body.pendingEmail,
+                  pendingName: body.pendingName,
+                }
+              : {}),
+          };
         }
         return { ok: true, data: body as T };
       } catch {
@@ -388,11 +441,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const dismissVerificationNotice = useCallback(() => setVerificationNotice(null), []);
+  const clearPendingVerification = useCallback(() => setPendingVerification(null), []);
 
   const verifyEmailToken = useCallback(
     async (rawToken: string): Promise<AuthResult> => {
       const cleanToken = rawToken.trim();
-      const res = await apiFetch<{ verified: boolean; user: PublicUser }>('/api/auth/verify-email', {
+      const res = await apiFetch<{
+        verified: boolean;
+        token?: string;
+        expiresAt?: number;
+        user: PublicUser;
+        snapshot?: StudioSnapshot;
+      }>('/api/auth/verify-email', {
         method: 'POST',
         body: JSON.stringify({ token: cleanToken }),
       });
@@ -400,12 +460,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         pushToast(res.error, 'error');
         return { ok: false, error: res.error };
       }
-      setCurrentUser((prev) => (prev && prev.id === res.data.user.id ? res.data.user : prev));
+      setPendingVerification(null);
       setVerificationNotice(null);
+      if (res.data.token && res.data.snapshot && res.data.expiresAt) {
+        applyAuthSession(
+          {
+            token: res.data.token,
+            expiresAt: res.data.expiresAt,
+            user: res.data.user,
+            snapshot: res.data.snapshot,
+          },
+          'home',
+        );
+      } else {
+        setCurrentUser((prev) => (prev && prev.id === res.data.user.id ? res.data.user : prev));
+      }
       pushToast('Your email account has been verified! Welcome to Glamworld.');
       return { ok: true };
     },
-    [apiFetch, pushToast],
+    [apiFetch, applyAuthSession, pushToast],
   );
 
   // Auto-verify if user opens a confirmation link containing ?verify_email=<token>.
@@ -424,50 +497,87 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [verifyEmailToken]);
 
-  const resendVerificationEmail = useCallback(async (): Promise<AuthResult> => {
-    const res = await apiFetch<{
-      verified?: boolean;
-      alreadyVerified?: boolean;
-      emailVerification?: EmailVerificationNotice;
-    }>('/api/auth/resend-verification', { method: 'POST' });
-    if (!res.ok) {
-      pushToast(res.error, 'error');
-      return { ok: false, error: res.error };
-    }
-    if (res.data.alreadyVerified) {
-      setCurrentUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
-      setVerificationNotice(null);
-      pushToast('Your email is already verified.', 'info');
+  const resendVerificationEmail = useCallback(
+    async (emailOverride?: string): Promise<AuthResult> => {
+      const targetEmail = (emailOverride ?? pendingVerification?.email ?? currentUser?.email ?? '').trim();
+      const res = await apiFetch<{
+        sent?: boolean;
+        verified?: boolean;
+        alreadyVerified?: boolean;
+        message?: string;
+        emailVerification?: EmailVerificationNotice;
+      }>('/api/auth/resend-verification', {
+        method: 'POST',
+        body: JSON.stringify(targetEmail ? { email: targetEmail } : {}),
+      });
+      if (!res.ok) {
+        pushToast(res.error, 'error');
+        return { ok: false, error: res.error };
+      }
+      if (res.data.alreadyVerified) {
+        setCurrentUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
+        setVerificationNotice(null);
+        setPendingVerification(null);
+        pushToast('Your email is already verified. You can sign in now.', 'info');
+        return { ok: true };
+      }
+      if (res.data.emailVerification) {
+        setVerificationNotice(res.data.emailVerification);
+        setPendingVerification((prev) =>
+          prev
+            ? { ...prev, notice: res.data.emailVerification }
+            : targetEmail
+              ? { email: targetEmail, name: '', notice: res.data.emailVerification }
+              : null,
+        );
+      }
+      pushToast(res.data.message || 'Verification email sent! Please check your inbox.');
       return { ok: true };
-    }
-    if (res.data.emailVerification) {
-      setVerificationNotice(res.data.emailVerification);
-    }
-    pushToast('Verification email sent! Please check your inbox.');
-    return { ok: true };
-  }, [apiFetch, pushToast]);
+    },
+    [apiFetch, pendingVerification?.email, currentUser?.email, pushToast],
+  );
 
   const registerUser = useCallback(
     async (input: RegisterUserInput): Promise<AuthResult> => {
-      const res = await apiFetch<AuthResponseBody>('/api/auth/register', {
+      const res = await apiFetch<RegisterResponseBody>('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify({
           name: input.name,
           username: input.username,
           email: input.email,
-          phone: input.phone,
           password: input.password,
           referralCodeUsed: input.referralCodeUsed || capturedRefCode,
         }),
       });
       if (!res.ok) return { ok: false, error: res.error };
-      applyAuthSession(res.data, 'home');
-      if (res.data.emailVerification) {
-        setVerificationNotice(res.data.emailVerification);
+      if (res.data.requiresVerification) {
+        const pendingEmail = res.data.pendingEmail || input.email.trim().toLowerCase();
+        const pendingName = res.data.pendingName || input.name.trim();
+        setPendingVerification({
+          email: pendingEmail,
+          name: pendingName,
+          notice: res.data.emailVerification,
+        });
+        setVerificationNotice(null);
+        pushToast('Account created! Please verify the link sent to your email before signing in.');
+        return {
+          ok: true,
+          requiresVerification: true,
+          pendingEmail,
+          pendingName,
+        };
       }
-      pushToast(
-        `Welcome to Glamworld, ${res.data.user.name}! Please confirm your account using the verification link sent to your email.`,
-      );
+      if (res.data.token && res.data.user && res.data.snapshot && res.data.expiresAt) {
+        applyAuthSession(
+          {
+            token: res.data.token,
+            expiresAt: res.data.expiresAt,
+            user: res.data.user,
+            snapshot: res.data.snapshot,
+          },
+          'home',
+        );
+      }
       return { ok: true };
     },
     [apiFetch, capturedRefCode, applyAuthSession, pushToast],
@@ -550,7 +660,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: JSON.stringify({ email: identifier.trim(), password }),
       });
-      if (!res.ok) return { ok: false, error: res.error };
+      if (!res.ok) {
+        if (res.requiresVerification && res.pendingEmail) {
+          setPendingVerification({
+            email: res.pendingEmail,
+            name: res.pendingName || '',
+          });
+          return {
+            ok: false,
+            error: res.error,
+            requiresVerification: true,
+            pendingEmail: res.pendingEmail,
+            pendingName: res.pendingName,
+          };
+        }
+        return { ok: false, error: res.error };
+      }
+      setPendingVerification(null);
       applyAuthSession(res.data, 'home');
       pushToast(`Welcome back, ${res.data.user.name}.`);
       return { ok: true };
@@ -611,7 +737,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           referralCodeUsed: referralCodeUsed || capturedRefCode,
         }),
       });
-      if (!res.ok) return { ok: false, error: res.error };
+      if (!res.ok) {
+        if (res.requiresVerification && res.pendingEmail) {
+          setPendingVerification({
+            email: res.pendingEmail,
+            name: res.pendingName || '',
+          });
+        }
+        return {
+          ok: false,
+          error: res.error,
+          requiresVerification: res.requiresVerification,
+          pendingEmail: res.pendingEmail,
+          pendingName: res.pendingName,
+        };
+      }
+      setPendingVerification(null);
       applyAuthSession(res.data, 'home');
       pushToast(`Google account connected. Welcome, ${res.data.user.name}!`);
       return { ok: true };
@@ -1208,6 +1349,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     logout,
     verificationNotice,
     dismissVerificationNotice,
+    pendingVerification,
+    clearPendingVerification,
     verifyEmailToken,
     resendVerificationEmail,
     updateProfile,

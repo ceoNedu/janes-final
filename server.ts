@@ -50,6 +50,7 @@ import {
   secureId,
   secureReferralCode,
   verifyPassword,
+  verifySessionToken,
 } from './src/server/security.ts';
 import {
   buildSanitizedDatabaseExport,
@@ -392,13 +393,12 @@ async function createApp() {
     });
   });
 
-  // --- Register (strictly least-privilege 'user' role + username + welcome verification email) ---
+  // --- Register (strictly email-only, least-privilege 'user' role, verification required before access) ---
   app.post('/api/auth/register', authLimiter, async (req, res) => {
     const db = getDb();
     const name = sanitizeText(req.body?.name, 80);
     const requestedUsername = normalizeUsername(req.body?.username);
     const email = sanitizeText(req.body?.email, 160).toLowerCase();
-    const phone = sanitizeText(req.body?.phone, 24);
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const referralCodeUsed = sanitizeText(req.body?.referralCodeUsed, 32).toUpperCase();
 
@@ -425,24 +425,15 @@ async function createApp() {
       res.status(400).json({ error: 'Please enter a valid email address.' });
       return;
     }
-    if (phone && !isValidPhone(phone)) {
-      res.status(400).json({ error: 'Please enter a valid phone number.' });
-      return;
-    }
     if (password.length < 8) {
       res.status(400).json({ error: 'Password must be at least 8 characters long.' });
       return;
     }
 
-    const phoneDigits = normalizePhone(phone);
-    const duplicate = db.users.find(
-      (u) =>
-        u.email.toLowerCase() === email ||
-        (phoneDigits.length >= 7 && normalizePhone(u.phone) === phoneDigits),
-    );
+    const duplicate = db.users.find((u) => u.email.toLowerCase() === email);
     if (duplicate) {
       res.status(409).json({
-        error: 'An account with this email or phone already exists. Please sign in.',
+        error: 'An account with this email already exists. Please sign in.',
       });
       return;
     }
@@ -455,7 +446,7 @@ async function createApp() {
       username,
       name,
       email,
-      phone,
+      phone: '',
       passwordHash: hashPassword(password),
       role: 'user',
       authMethod: 'email',
@@ -463,9 +454,7 @@ async function createApp() {
       referredByCode: referralCodeUsed || undefined,
       joinedAt: now,
       updatedAt: now,
-      lastLoginAt: now,
-      lastActiveAt: now,
-      loginCount: 1,
+      loginCount: 0,
       emailVerified: false,
       emailVerificationTokenHash: verification.tokenHash,
       emailVerificationExpiresAt: verification.expiresAt,
@@ -479,12 +468,12 @@ async function createApp() {
       action: 'auth.register',
       entityType: 'user',
       entityId: newUser.id,
-      description: `New user registered (@${newUser.username}) via email`,
+      description: `New user registered (@${newUser.username}) via email — awaiting verification`,
       changes: [
         { field: 'username', before: null, after: newUser.username },
         { field: 'name', before: null, after: newUser.name },
         { field: 'email', before: null, after: newUser.email },
-        { field: 'phone', before: null, after: newUser.phone || null },
+        { field: 'emailVerified', before: null, after: false },
       ],
     });
     saveDb(db);
@@ -497,12 +486,11 @@ async function createApp() {
       isProd: IS_PROD,
     });
 
-    const { token, expiresAt } = createSessionToken(newUser.id, 'user');
+    // Do NOT issue a session token or app data until the user verifies their email link.
     res.status(201).json({
-      token,
-      expiresAt,
-      user: sanitizeUserForClient(newUser),
-      snapshot: buildScopedSnapshot({ uid: newUser.id, role: 'user' }),
+      requiresVerification: true,
+      pendingEmail: newUser.email,
+      pendingName: newUser.name,
       emailVerification,
     });
   });
@@ -532,7 +520,11 @@ async function createApp() {
     user.emailVerified = true;
     user.emailVerificationTokenHash = undefined;
     user.emailVerificationExpiresAt = undefined;
-    user.updatedAt = new Date().toISOString();
+    const now = new Date().toISOString();
+    user.updatedAt = now;
+    user.lastLoginAt = now;
+    user.lastActiveAt = now;
+    user.loginCount = (user.loginCount ?? 0) + 1;
     recordActivity(db, {
       req,
       user,
@@ -544,16 +536,48 @@ async function createApp() {
     });
     saveDb(db);
 
+    const { token, expiresAt } = createSessionToken(user.id, 'user');
     res.json({
       verified: true,
+      token,
+      expiresAt,
       user: sanitizeUserForClient(user),
+      snapshot: buildScopedSnapshot({ uid: user.id, role: 'user' }),
     });
   });
 
-  app.post('/api/auth/resend-verification', requireAuth, emailVerifyLimiter, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/auth/resend-verification', emailVerifyLimiter, async (req: AuthenticatedRequest, res) => {
     const db = getDb();
-    const user = db.users.find((u) => u.id === req.auth?.uid);
-    if (!user || !user.email) {
+    const bearer = extractBearerToken(req);
+    let user: UserAccount | undefined;
+
+    if (bearer) {
+      const payload = verifySessionToken(bearer);
+      if (payload) {
+        user = db.users.find((u) => u.id === payload.uid);
+      }
+    }
+
+    if (!user) {
+      const requestedEmail = sanitizeText(req.body?.email, 160).toLowerCase();
+      if (!isValidEmail(requestedEmail)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
+        return;
+      }
+      user = db.users.find(
+        (u) => u.email.toLowerCase() === requestedEmail && u.role === 'user' && u.authMethod === 'email',
+      );
+      // Generic response prevents confirming whether arbitrary emails exist in the database.
+      if (!user || user.emailVerified) {
+        res.json({
+          sent: true,
+          message: 'If an unverified account matches that email, a confirmation link has been sent.',
+        });
+        return;
+      }
+    }
+
+    if (!user.email) {
       res.status(400).json({ error: 'No email address is linked to this account.' });
       return;
     }
@@ -575,10 +599,14 @@ async function createApp() {
       isProd: IS_PROD,
     });
 
-    res.json({ emailVerification });
+    res.json({
+      sent: true,
+      message: 'If an unverified account matches that email, a confirmation link has been sent.',
+      emailVerification,
+    });
   });
 
-  // --- User Login ---
+  // --- User Login (blocks unverified email accounts) ---
   app.post('/api/auth/login', authLimiter, (req, res) => {
     const email = sanitizeText(req.body?.email, 160).toLowerCase();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -597,6 +625,17 @@ async function createApp() {
     if (!user || user.role === 'admin' || !verifyPassword(password, user.passwordHash)) {
       recordFailedLogin(lockKey);
       res.status(401).json({ error: 'Invalid email or password.' });
+      return;
+    }
+
+    if (user.authMethod === 'email' && user.emailVerified === false) {
+      clearFailedLogins(lockKey);
+      res.status(403).json({
+        error: 'Please verify your email address before signing in. Check your inbox for the confirmation link.',
+        requiresVerification: true,
+        pendingEmail: user.email,
+        pendingName: user.name,
+      });
       return;
     }
 
@@ -881,6 +920,15 @@ async function createApp() {
     let user = db.users.find((u) => u.email.toLowerCase() === email);
     if (user && user.role === 'admin') {
       res.status(403).json({ error: 'Please sign in with your email and password.' });
+      return;
+    }
+    if (user && user.authMethod === 'email' && user.emailVerified === false) {
+      res.status(403).json({
+        error: 'Please verify your email address before signing in. Check your inbox for the confirmation link.',
+        requiresVerification: true,
+        pendingEmail: user.email,
+        pendingName: user.name,
+      });
       return;
     }
     if (!user) {

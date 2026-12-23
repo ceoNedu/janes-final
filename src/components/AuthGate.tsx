@@ -41,6 +41,10 @@ export function AuthGate() {
     verifyPhoneOtp,
     loginWithGoogle,
     loginAdmin,
+    pendingVerification,
+    clearPendingVerification,
+    verifyEmailToken,
+    resendVerificationEmail,
     capturedRefCode,
   } = useApp();
 
@@ -94,7 +98,6 @@ export function AuthGate() {
           name,
           username,
           email,
-          phone,
           password,
           authMethod: 'email',
           referralCodeUsed: referralCode,
@@ -102,7 +105,7 @@ export function AuthGate() {
         if (!res.ok) setError(res.error || 'Could not create account.');
       } else {
         const res = await loginUser(email, password, 'email');
-        if (!res.ok) setError(res.error || 'Could not sign in.');
+        if (!res.ok && !res.requiresVerification) setError(res.error || 'Could not sign in.');
       }
     } finally {
       setSubmitting(false);
@@ -151,7 +154,7 @@ export function AuthGate() {
     setSubmitting(true);
     try {
       const res = await loginWithGoogle(email, name || email.split('@')[0] || 'Guest', referralCode);
-      if (!res.ok) setError(res.error || 'Google sign-in failed.');
+      if (!res.ok && !res.requiresVerification) setError(res.error || 'Google sign-in failed.');
     } finally {
       setSubmitting(false);
     }
@@ -269,18 +272,94 @@ export function AuthGate() {
                 ? adminStatus.configured
                   ? 'Admin Console Sign In'
                   : 'Claim Admin Access'
-                : mode === 'signup'
-                  ? 'Create your account'
-                  : 'Welcome back'}
+                : pendingVerification
+                  ? 'Verify your email'
+                  : mode === 'signup'
+                    ? 'Create your account'
+                    : 'Welcome back'}
             </h2>
             <p className="mt-1.5 text-sm text-[#665550] dark:text-[#B8A9A1]">
               {portal === 'admin'
                 ? adminStatus.configured
                   ? 'Restricted access for authorized studio managers and owners.'
                   : 'One-time setup: choose a strong admin password to lock your studio console.'
-                : 'Sign in or register to book stylists, barbers, and manage your appointments.'}
+                : pendingVerification
+                  ? `Confirm your email address (${pendingVerification.email}) to unlock your account.`
+                  : 'Sign in or register using Email, Phone, or Google.'}
             </p>
           </div>
+
+          {portal === 'user' && pendingVerification && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-[#0F766E]/25 bg-[#F0FAF9] dark:bg-[#0F766E]/15 p-4 text-xs text-[#115E59] dark:text-[#99F6E4] leading-relaxed space-y-2">
+                <p className="font-semibold text-sm">Check your inbox to activate your account</p>
+                <p>
+                  We sent a confirmation link to <strong>{pendingVerification.email}</strong>. For
+                  account safety and spam protection, access stays locked until you click that link.
+                </p>
+              </div>
+
+              {pendingVerification.notice?.mode === 'preview' &&
+                pendingVerification.notice?.verifyUrl && (
+                  <div className="rounded-xl border border-[#E04843]/30 bg-[#FDF0EF] dark:bg-[#E04843]/15 p-4 text-xs text-[#7F1D1D] dark:text-[#FECACA] space-y-3">
+                    <p>
+                      Preview mode: live email delivery activates once <code>RESEND_API_KEY</code>{' '}
+                      is added in Secrets. You can test verification right now below:
+                    </p>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={async () => {
+                        const raw = new URL(pendingVerification.notice!.verifyUrl!).searchParams.get(
+                          'verify_email',
+                        );
+                        if (!raw) return;
+                        setSubmitting(true);
+                        clearError();
+                        try {
+                          const res = await verifyEmailToken(raw);
+                          if (!res.ok) setError(res.error || 'Verification failed.');
+                        } finally {
+                          setSubmitting(false);
+                        }
+                      }}
+                      className="w-full h-10 rounded-xl bg-[#E04843] hover:bg-[#C53631] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+                    >
+                      {submitting ? 'Verifying...' : 'Confirm My Email Now (Preview)'}
+                    </button>
+                  </div>
+                )}
+
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={async () => {
+                  setSubmitting(true);
+                  clearError();
+                  try {
+                    await resendVerificationEmail(pendingVerification.email);
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                className="w-full h-11 rounded-xl bg-[#231714] dark:bg-[#E04843] hover:bg-[#3A2A25] dark:hover:bg-[#C53631] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+              >
+                {submitting ? 'Sending...' : 'Resend Verification Email'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  clearPendingVerification();
+                  setMode('login');
+                  clearError();
+                }}
+                className="w-full text-xs font-semibold text-[#665550] dark:text-[#B8A9A1] hover:text-[#231714] dark:hover:text-white py-1"
+              >
+                Back to Sign In
+              </button>
+            </div>
+          )}
 
           {/* Admin portal is only reachable via the private admin URL (?portal=admin or #admin). */}
           {portal === 'admin' && (
@@ -312,7 +391,7 @@ export function AuthGate() {
             </div>
           )}
 
-          {portal === 'user' ? (
+          {portal === 'user' && !pendingVerification ? (
             <>
               <div className="grid grid-cols-3 gap-1.5 mb-5">
                 {[
@@ -392,23 +471,6 @@ export function AuthGate() {
                       className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] dark:border-[#3A2D28] bg-white dark:bg-[#16100E] text-sm text-[#231714] dark:text-[#F5EFEA] placeholder:text-[#9A8A85]"
                     />
                   </div>
-
-                  {mode === 'signup' && (
-                    <div>
-                      <label className="block text-xs font-medium text-[#231714] dark:text-[#EDE4DF] mb-1">
-                        Phone Number
-                      </label>
-                      <input
-                        type="tel"
-                        required
-                        autoComplete="tel"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="e.g. 0803 123 4567"
-                        className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] dark:border-[#3A2D28] bg-white dark:bg-[#16100E] text-sm text-[#231714] dark:text-[#F5EFEA] placeholder:text-[#9A8A85]"
-                      />
-                    </div>
-                  )}
 
                   <div>
                     <label className="block text-xs font-medium text-[#231714] dark:text-[#EDE4DF] mb-1">
@@ -652,7 +714,7 @@ export function AuthGate() {
                 </form>
               )}
             </>
-          ) : adminStatus.loading ? (
+          ) : portal === 'user' && pendingVerification ? null : adminStatus.loading ? (
             <p className="py-8 text-center text-sm text-[#665550] dark:text-[#B8A9A1]">
               Checking admin status...
             </p>
