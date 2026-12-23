@@ -65,7 +65,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => handleNav('payments')}
-            className={`hidden lg:inline-flex text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
+            className={`inline-flex text-xs lg:text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
               activePage === 'payments'
                 ? 'text-[#C53631] dark:text-[#F89C98] font-semibold'
                 : 'text-[#665550] dark:text-[#B8A9A1] hover:text-[#231714] dark:hover:text-white'

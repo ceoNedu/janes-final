@@ -184,45 +184,51 @@ export function AuthGate() {
   };
 
   return (
-    <div className="min-h-screen bg-[#1B120F] dark:bg-[#0E0A09] grid lg:grid-cols-12 transition-colors duration-200">
-      {/* Left unisex editorial showcase collage */}
-      <div className="hidden lg:flex lg:col-span-7 relative flex-col justify-between p-10 xl:p-12 overflow-hidden">
+    <div className="min-h-screen bg-[#1B120F] dark:bg-[#0E0A09] grid grid-cols-1 lg:grid-cols-12 transition-colors duration-200">
+      {/* Unified unisex editorial showcase collage (mobile, tablet & desktop) */}
+      <div className="flex lg:col-span-7 relative flex-col justify-between p-5 sm:p-8 lg:p-10 xl:p-12 overflow-hidden gap-6 lg:gap-8">
         <div className="relative z-10 flex items-center justify-between gap-4">
-          <span className="font-display text-2xl font-bold tracking-tight text-white">
-            Jane&apos;s World
-          </span>
-          <span className="text-xs font-medium text-white/70 tracking-wide">
-            Unisex Hair &amp; Grooming Studio
-          </span>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <span className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
+              Jane&apos;s World
+            </span>
+            <span className="text-[11px] sm:text-xs font-medium text-white/75 tracking-wide">
+              Unisex Hair &amp; Grooming Studio
+            </span>
+          </div>
+          <div className="lg:hidden shrink-0">
+            <ThemeToggle variant="compact" />
+          </div>
         </div>
 
-        {/* 3-photo balanced unisex collage */}
-        <div className="relative z-10 my-8 grid grid-cols-12 gap-4 items-stretch h-[420px]">
-          <div className="col-span-7 h-full">
+        {/* Same 3-photo balanced unisex collage across mobile, tablet & desktop */}
+        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-12 gap-3.5 sm:gap-4 items-stretch">
+          <div className="sm:col-span-7">
             <StudioImage
               src={PHOTOS.heroSalon}
               alt="Smiling woman inside Jane's World modern hair and beauty studio"
-              containerClassName="w-full h-full rounded-2xl bg-[#2A1D19]"
+              containerClassName="w-full h-full rounded-2xl bg-[#2A1D19] aspect-[4/3] sm:aspect-[4/4] lg:min-h-[420px]"
               className="object-top"
               subLabel="Hair & Wig Studio"
               priceLabel="₦8,000 – ₦30,000"
             />
           </div>
-          <div className="col-span-5 flex flex-col gap-4 h-full">
-            <div className="flex-1 min-h-0">
+          <div className="sm:col-span-5 grid grid-cols-2 sm:flex sm:flex-col gap-3.5 sm:gap-4">
+            <div className="sm:flex-1 min-h-0">
               <StudioImage
                 src={PHOTOS.maleHaircut}
                 alt="Barber crafting a clean men's fade haircut"
-                containerClassName="w-full h-full rounded-2xl bg-[#2A1D19]"
+                containerClassName="w-full h-full rounded-2xl bg-[#2A1D19] aspect-[4/3] sm:aspect-auto sm:min-h-[195px]"
+                className="object-top"
                 subLabel="Men's Grooming"
                 priceLabel="₦3,000"
               />
             </div>
-            <div className="flex-1 min-h-0">
+            <div className="sm:flex-1 min-h-0">
               <StudioImage
                 src={PHOTOS.wigInstall}
                 alt="Woman wearing sleek long dark hair installation"
-                containerClassName="w-full h-full rounded-2xl bg-[#2A1D19]"
+                containerClassName="w-full h-full rounded-2xl bg-[#2A1D19] aspect-[4/3] sm:aspect-auto sm:min-h-[195px]"
                 className="object-top"
                 subLabel="Wigs & Catalog"
                 priceLabel="HD Lace"
@@ -231,11 +237,11 @@ export function AuthGate() {
           </div>
         </div>
 
-        <div className="relative z-10 max-w-xl space-y-3">
-          <h1 className="font-display text-4xl font-bold text-white leading-[1.1] text-balance">
+        <div className="relative z-10 max-w-xl space-y-2.5 sm:space-y-3">
+          <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-white leading-[1.12] text-balance">
             Built for everyone who walks through the door.
           </h1>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-white/75 tabular-nums pt-1">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/80 tabular-nums pt-0.5">
             <span>Wigs &amp; Frontals</span>
             <span aria-hidden="true">·</span>
             <span>Knotless Braids</span>
@@ -250,41 +256,10 @@ export function AuthGate() {
       </div>
 
       {/* Right crisp login panel */}
-      <div className="lg:col-span-5 flex flex-col items-center justify-center p-4 sm:p-8 lg:p-10 bg-[#FAF7F5] dark:bg-[#140F0D] transition-colors duration-200">
-        {/* Top bar theme control */}
-        <div className="w-full max-w-md flex items-center justify-between gap-3 mb-4 lg:mb-5">
-          <div className="lg:hidden flex items-baseline gap-2">
-            <span className="font-display text-xl font-bold tracking-tight text-[#231714] dark:text-[#F5EFEA]">
-              Jane&apos;s World
-            </span>
-            <span className="text-[11px] font-medium text-[#665550] dark:text-[#B8A9A1]">
-              Unisex Studio
-            </span>
-          </div>
-          <div className="ml-auto">
-            <ThemeToggle variant="compact" />
-          </div>
-        </div>
-
-        {/* Compact editorial visual strip on mobile & tablet */}
-        <div className="lg:hidden w-full max-w-md mb-4 grid grid-cols-12 gap-2.5 h-36 sm:h-44">
-          <div className="col-span-7 h-full">
-            <StudioImage
-              src={PHOTOS.heroSalon}
-              alt="Smiling woman inside Jane's World modern beauty studio"
-              containerClassName="w-full h-full rounded-2xl"
-              className="object-top"
-              subLabel="Wigs & Styling"
-            />
-          </div>
-          <div className="col-span-5 h-full">
-            <StudioImage
-              src={PHOTOS.maleHaircut}
-              alt="Barber trimming a men's fade haircut"
-              containerClassName="w-full h-full rounded-2xl"
-              subLabel="Men & Kids"
-            />
-          </div>
+      <div className="lg:col-span-5 flex flex-col items-center justify-center p-5 sm:p-8 lg:p-10 bg-[#FAF7F5] dark:bg-[#140F0D] transition-colors duration-200">
+        {/* Desktop theme control */}
+        <div className="hidden lg:flex w-full max-w-md items-center justify-end gap-3 mb-5">
+          <ThemeToggle variant="compact" />
         </div>
 
         <div className="w-full max-w-md bg-white dark:bg-[#1C1614] border border-[#E8E0DC] dark:border-[#322723] rounded-2xl p-6 sm:p-8 shadow-sm">

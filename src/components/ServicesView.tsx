@@ -68,7 +68,7 @@ export function ServicesView() {
       </div>
 
       {/* Category filter segmented tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-wrap items-center gap-2 pb-1">
         {CATEGORIES.map((cat) => {
           const active = category === cat;
           return (
@@ -123,7 +123,7 @@ export function ServicesView() {
                   src={service.imageUrl}
                   alt={`${service.name} — ${formatPriceRange(service.priceMin, service.priceMax)}`}
                   containerClassName="aspect-[4/3] w-full"
-                  className="group-hover:scale-[1.03]"
+                  className="object-top group-hover:scale-[1.03]"
                   priceLabel={formatPriceRange(service.priceMin, service.priceMax)}
                   subLabel={service.name}
                 />

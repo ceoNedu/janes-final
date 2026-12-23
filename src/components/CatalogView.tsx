@@ -66,7 +66,7 @@ export function CatalogView() {
         </div>
       </div>
 
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-wrap items-center gap-2 pb-1">
         {CATALOG_CATEGORIES.map((cat) => {
           const active = category === cat;
           return (
@@ -113,7 +113,7 @@ export function CatalogView() {
                 src={item.imageUrl}
                 alt={item.name}
                 containerClassName="aspect-[4/3] w-full"
-                className="group-hover:scale-[1.03]"
+                className="object-top group-hover:scale-[1.03]"
                 priceLabel={formatNaira(item.price)}
                 subLabel={item.lengthOrSize}
               />

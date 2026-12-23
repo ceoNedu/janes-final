@@ -40,7 +40,7 @@ export function StudioImage({
           referrerPolicy="no-referrer"
           loading="lazy"
           onError={() => setFailed(true)}
-          className={`w-full h-full object-cover object-center transition-transform duration-300 ease-out ${className}`}
+          className={`w-full h-full object-cover object-top transition-transform duration-300 ease-out ${className}`}
         />
       ) : (
         <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#FAF3F0] via-[#F2E7E3] to-[#EADAD4] dark:from-[#2A201C] dark:via-[#221916] dark:to-[#1B1412] text-[#665550] dark:text-[#B8A9A1] p-4 text-center">
@@ -52,13 +52,15 @@ export function StudioImage({
       )}
 
       {(priceLabel || subLabel) && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#1A110E]/85 via-[#1A110E]/45 to-transparent px-4 pt-10 pb-3.5 flex items-end justify-between gap-2">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#1A110E]/85 via-[#1A110E]/45 to-transparent px-3 pt-7 pb-2.5 sm:px-4 sm:pt-10 sm:pb-3.5 flex items-end justify-between gap-2">
           <div className="min-w-0">
             {subLabel && (
-              <p className="text-[12px] font-medium text-white/85 truncate">{subLabel}</p>
+              <p className="text-[11px] sm:text-[12px] font-medium text-white/90 truncate">
+                {subLabel}
+              </p>
             )}
             {priceLabel && (
-              <p className="font-display text-lg font-bold text-white tabular-nums leading-tight">
+              <p className="font-display text-sm sm:text-lg font-bold text-white tabular-nums leading-tight">
                 {priceLabel}
               </p>
             )}

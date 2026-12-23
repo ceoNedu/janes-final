@@ -201,7 +201,7 @@ export function HomeDashboard() {
                   src={PHOTOS.heroSalon}
                   alt="Smiling woman with glossy silk-press lace frontal waves seated in Jane's World sunlit studio"
                   containerClassName="w-full h-full rounded-2xl aspect-[4/3] sm:aspect-auto sm:min-h-[360px] lg:min-h-[430px]"
-                  className="object-top sm:object-center"
+                  className="object-top"
                   priceLabel="₦15,000 – ₦30,000"
                   subLabel="Hair & Wig Studio"
                 />
@@ -211,7 +211,8 @@ export function HomeDashboard() {
                   <StudioImage
                     src={PHOTOS.maleHaircut}
                     alt="Precision men's skin fade in Jane's World grooming lounge"
-                    containerClassName="w-full h-full rounded-2xl aspect-[4/3] sm:aspect-auto sm:min-h-[168px]"
+                    containerClassName="w-full h-full rounded-2xl aspect-[4/3] sm:aspect-auto sm:min-h-[175px]"
+                    className="object-top"
                     priceLabel="₦3,000"
                     subLabel="Men's Grooming"
                   />
@@ -220,7 +221,8 @@ export function HomeDashboard() {
                   <StudioImage
                     src={PHOTOS.childHaircut}
                     alt="Gentle school-ready haircut for children"
-                    containerClassName="w-full h-full rounded-2xl aspect-[4/3] sm:aspect-auto sm:min-h-[168px]"
+                    containerClassName="w-full h-full rounded-2xl aspect-[4/3] sm:aspect-auto sm:min-h-[175px]"
+                    className="object-top"
                     priceLabel="₦1,500"
                     subLabel="Children's Cuts"
                   />
@@ -230,8 +232,8 @@ export function HomeDashboard() {
           </div>
 
           {/* Full-width personal dashboard strip below hero */}
-          <div className="mt-8 sm:mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#E8E0DC] dark:border-[#322723] rounded-2xl bg-white dark:bg-[#1C1614] shadow-sm divide-y sm:divide-y-0 sm:divide-x divide-[#E8E0DC] dark:divide-[#322723]">
-            <div className="p-5 flex flex-col justify-between gap-2">
+          <div className="mt-8 sm:mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-[#E8E0DC] dark:border-[#322723] rounded-2xl bg-white dark:bg-[#1C1614] shadow-sm overflow-hidden">
+            <div className="p-5 flex flex-col justify-between gap-2 border-b sm:border-b-0 sm:border-r lg:border-r border-[#E8E0DC] dark:border-[#322723]">
               <span className="text-xs font-medium text-[#665550] dark:text-[#B8A9A1]">
                 Next Appointment
               </span>
@@ -256,7 +258,7 @@ export function HomeDashboard() {
               )}
             </div>
 
-            <div className="p-5 flex flex-col justify-between gap-2">
+            <div className="p-5 flex flex-col justify-between gap-2 border-b sm:border-b-0 lg:border-r border-[#E8E0DC] dark:border-[#322723]">
               <span className="text-xs font-medium text-[#665550] dark:text-[#B8A9A1]">
                 Pending Balance
               </span>
@@ -272,7 +274,7 @@ export function HomeDashboard() {
               </button>
             </div>
 
-            <div className="p-5 flex flex-col justify-between gap-2">
+            <div className="p-5 flex flex-col justify-between gap-2 border-b sm:border-b-0 sm:border-t sm:border-r lg:border-t-0 border-[#E8E0DC] dark:border-[#322723]">
               <span className="text-xs font-medium text-[#665550] dark:text-[#B8A9A1]">
                 Your Appointments
               </span>
@@ -288,7 +290,7 @@ export function HomeDashboard() {
               </button>
             </div>
 
-            <div className="p-5 flex flex-col justify-between gap-2">
+            <div className="p-5 flex flex-col justify-between gap-2 sm:border-t lg:border-t-0 border-[#E8E0DC] dark:border-[#322723]">
               <span className="text-xs font-medium text-[#665550] dark:text-[#B8A9A1]">
                 Referral Code · {myReferralCount} joined
               </span>
@@ -343,8 +345,8 @@ export function HomeDashboard() {
               <StudioImage
                 src={cat.image}
                 alt={cat.alt}
-                containerClassName="aspect-[16/10] w-full"
-                className="group-hover:scale-[1.04]"
+                containerClassName="aspect-[4/3] w-full"
+                className="object-top group-hover:scale-[1.04]"
                 subLabel={getCategoryCount(cat)}
                 priceLabel={cat.priceHint}
               />
@@ -436,14 +438,14 @@ export function HomeDashboard() {
               setHomeFilter('hair');
               document.getElementById('signature-services')?.scrollIntoView({ behavior: 'smooth' });
             }}
-            className="group relative text-left rounded-2xl overflow-hidden min-h-[260px] flex flex-col justify-end card-lift border border-[#E8E0DC] dark:border-[#322723]"
+            className="group relative text-left rounded-2xl overflow-hidden min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] flex flex-col justify-end card-lift border border-[#E8E0DC] dark:border-[#322723]"
           >
             <div className="absolute inset-0">
               <StudioImage
                 src={PHOTOS.wigInstall}
                 alt="Women's hair and wig studio lounge"
                 containerClassName="w-full h-full"
-                className="group-hover:scale-[1.04]"
+                className="object-top group-hover:scale-[1.04]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#1B120F]/90 via-[#1B120F]/35 to-transparent" />
             </div>
@@ -464,14 +466,14 @@ export function HomeDashboard() {
               setHomeFilter('grooming');
               document.getElementById('signature-services')?.scrollIntoView({ behavior: 'smooth' });
             }}
-            className="group relative text-left rounded-2xl overflow-hidden min-h-[260px] flex flex-col justify-end card-lift border border-[#E8E0DC] dark:border-[#322723]"
+            className="group relative text-left rounded-2xl overflow-hidden min-h-[280px] sm:min-h-[320px] lg:min-h-[360px] flex flex-col justify-end card-lift border border-[#E8E0DC] dark:border-[#322723]"
           >
             <div className="absolute inset-0">
               <StudioImage
                 src={PHOTOS.salonInterior}
                 alt="Bright modern interior chairs and mirrors at Jane's World unisex salon"
                 containerClassName="w-full h-full"
-                className="group-hover:scale-[1.04]"
+                className="object-center group-hover:scale-[1.04]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#1B120F]/90 via-[#1B120F]/35 to-transparent" />
             </div>
@@ -503,7 +505,7 @@ export function HomeDashboard() {
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 p-1 bg-[#F3ECE6] dark:bg-[#221A17] rounded-xl overflow-x-auto w-fit max-w-full">
+          <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[#F3ECE6] dark:bg-[#221A17] rounded-xl w-fit max-w-full">
             {[
               { id: 'all' as HomeFilter, label: 'Featured' },
               { id: 'hair' as HomeFilter, label: 'Wigs & Braids' },
@@ -613,7 +615,7 @@ export function HomeDashboard() {
                 <StudioImage
                   src={stylist.imageUrl}
                   alt={stylist.name}
-                  containerClassName="aspect-square w-full"
+                  containerClassName="aspect-[4/5] w-full"
                   className="object-top"
                 />
                 <div className="p-4 flex-1 flex flex-col gap-2">
