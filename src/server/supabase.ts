@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { UserAccount } from '../types.ts';
 
 export const EXPECTED_SUPABASE_TABLES = [
   'profiles',
@@ -167,4 +169,169 @@ export async function checkSupabaseStatus(): Promise<SupabaseStatusReport> {
     missingTables,
     checkedAt: new Date().toISOString(),
   };
+}
+
+function getSupabaseAdminClient(): SupabaseClient | null {
+  const cfg = getSupabaseEnvConfig();
+  if (!cfg.configured || !cfg.hasPrivilegedWriteKey) return null;
+  return getSupabaseServerClient();
+}
+
+function sanitizeDbUsername(raw: string, fallbackSeed: string): string {
+  const cleaned = (raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '')
+    .slice(0, 30);
+  if (cleaned.length >= 3) return cleaned;
+  const suffix = crypto.createHash('sha256').update(fallbackSeed).digest('hex').slice(0, 6);
+  return `user_${suffix}`;
+}
+
+export interface SupabaseSyncResult {
+  synced: boolean;
+  profileId?: string;
+  activityId?: string;
+  reason?: string;
+}
+
+/**
+ * Mirrors user sign-ups, email verifications, and sign-in events into Supabase
+ * (`public.profiles` and `public.website_activities`) whenever `SUPABASE_URL` /
+ * `VITE_SUPABASE_URL` and `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`)
+ * are configured. Never throws and never sends passwords, hashes, or tokens.
+ */
+export async function syncUserEventToSupabase(params: {
+  user: UserAccount;
+  action:
+    | 'auth.register'
+    | 'auth.email_verified'
+    | 'auth.login'
+    | 'auth.otp_register'
+    | 'auth.otp_login'
+    | 'auth.google_register'
+    | 'auth.google_login';
+  description: string;
+  ip?: string;
+  userAgent?: string;
+  metadata?: Record<string, string | number | boolean | null>;
+}): Promise<SupabaseSyncResult> {
+  const client = getSupabaseAdminClient();
+  if (!client) {
+    return { synced: false, reason: 'supabase_secret_key_missing' };
+  }
+
+  const { user, action, description, ip, userAgent, metadata } = params;
+  const normalizedEmail = (user.email || '').trim().toLowerCase();
+  const hasValidEmail = normalizedEmail.includes('@');
+  const safeUsername = sanitizeDbUsername(user.username || '', user.id || normalizedEmail || user.phone);
+  const nowIso = new Date().toISOString();
+
+  let profileId: string | undefined;
+
+  try {
+    if (hasValidEmail) {
+      const profilePayload = {
+        username: safeUsername,
+        email: normalizedEmail,
+        full_name: (user.name || safeUsername).slice(0, 100),
+        phone: user.phone ? user.phone.slice(0, 24) : null,
+        role: user.role === 'admin' ? 'admin' : 'user',
+        auth_method: user.authMethod,
+        referral_code: (user.referralCode || `JW-${crypto.randomBytes(3).toString('hex').toUpperCase()}`).slice(0, 32),
+        referred_by_code: user.referredByCode ? user.referredByCode.slice(0, 32) : null,
+        avatar_url: user.avatarUrl || null,
+        email_verified: user.authMethod === 'email' ? Boolean(user.emailVerified) : true,
+        login_count: Math.max(0, Number(user.loginCount) || 0),
+        last_login_at: user.lastLoginAt || null,
+        last_active_at: user.lastActiveAt || nowIso,
+      };
+
+      const { data: existing, error: lookupError } = await client
+        .from('profiles')
+        .select('id')
+        .ilike('email', normalizedEmail)
+        .maybeSingle();
+
+      if (!lookupError && existing?.id) {
+        profileId = existing.id as string;
+        await client
+          .from('profiles')
+          .update({
+            full_name: profilePayload.full_name,
+            phone: profilePayload.phone,
+            email_verified: profilePayload.email_verified,
+            login_count: profilePayload.login_count,
+            last_login_at: profilePayload.last_login_at,
+            last_active_at: profilePayload.last_active_at,
+          })
+          .eq('id', profileId);
+      } else {
+        const { data: inserted, error: insertError } = await client
+          .from('profiles')
+          .insert(profilePayload)
+          .select('id')
+          .single();
+
+        if (!insertError && inserted?.id) {
+          profileId = inserted.id as string;
+        } else if (insertError?.code === '23505') {
+          // Retry with a unique username suffix if the handle is already taken in Supabase.
+          const uniqueSuffix = crypto.randomBytes(2).toString('hex');
+          const { data: retryRow } = await client
+            .from('profiles')
+            .insert({
+              ...profilePayload,
+              username: `${safeUsername.slice(0, 25)}_${uniqueSuffix}`,
+            })
+            .select('id')
+            .maybeSingle();
+          if (retryRow?.id) {
+            profileId = retryRow.id as string;
+          }
+        }
+      }
+    }
+
+    const ipHash = ip
+      ? crypto.createHash('sha256').update(ip).digest('hex').slice(0, 16)
+      : null;
+
+    const { data: activity, error: activityError } = await client
+      .from('website_activities')
+      .insert({
+        user_id: profileId || null,
+        username: safeUsername,
+        email: hasValidEmail ? normalizedEmail : null,
+        user_role: user.role === 'admin' ? 'admin' : 'user',
+        action,
+        entity_type: 'user',
+        entity_id: user.id,
+        page_path: '/auth',
+        description: description.slice(0, 300),
+        metadata: {
+          authMethod: user.authMethod,
+          emailVerified: user.authMethod === 'email' ? Boolean(user.emailVerified) : true,
+          referralCode: user.referralCode || null,
+          referredByCode: user.referredByCode || null,
+          ...(user.phone ? { phone: user.phone.slice(0, 24) } : {}),
+          ...(metadata || {}),
+        },
+        ip_hash: ipHash,
+        user_agent: userAgent ? userAgent.slice(0, 200) : null,
+      })
+      .select('id')
+      .maybeSingle();
+
+    if (activityError) {
+      return { synced: false, profileId, reason: activityError.code || 'activity_insert_failed' };
+    }
+
+    return {
+      synced: true,
+      profileId,
+      activityId: activity?.id as string | undefined,
+    };
+  } catch {
+    return { synced: false, reason: 'supabase_request_failed' };
+  }
 }

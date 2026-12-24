@@ -10,7 +10,7 @@ import {
   hasEnvAdminPassword,
   saveDb,
 } from './src/server/db.ts';
-import { checkSupabaseStatus } from './src/server/supabase.ts';
+import { checkSupabaseStatus, syncUserEventToSupabase } from './src/server/supabase.ts';
 import {
   createEmailVerificationToken,
   hashVerificationToken,
@@ -508,6 +508,17 @@ export function createApiApp(): express.Express {
       isProd: IS_PROD,
     });
 
+    await syncUserEventToSupabase({
+      user: newUser,
+      action: 'auth.register',
+      description: `New user signed up: ${newUser.name} (@${newUser.username}, ${newUser.email}) via email — awaiting verification`,
+      ip: req.ip,
+      userAgent: req.get('user-agent'),
+      metadata: {
+        emailDeliveryStatus: emailVerification.mode,
+      },
+    });
+
     // Do NOT issue a session token or app data until the user verifies their email link.
     res.status(201).json({
       requiresVerification: true,
@@ -518,7 +529,7 @@ export function createApiApp(): express.Express {
   });
 
   // --- Email Verification Confirm & Resend ---
-  app.post('/api/auth/verify-email', authLimiter, (req, res) => {
+  app.post('/api/auth/verify-email', authLimiter, async (req, res) => {
     const rawToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
     if (!/^[a-f0-9]{64}$/i.test(rawToken)) {
       res.status(400).json({ error: 'Invalid verification link token.' });
@@ -557,6 +568,14 @@ export function createApiApp(): express.Express {
       changes: [{ field: 'emailVerified', before: false, after: true }],
     });
     saveDb(db);
+
+    await syncUserEventToSupabase({
+      user,
+      action: 'auth.email_verified',
+      description: `Email verified: ${user.name} (@${user.username}, ${user.email})`,
+      ip: req.ip,
+      userAgent: req.get('user-agent'),
+    });
 
     const { token, expiresAt } = createSessionToken(user.id, 'user');
     res.json({
@@ -629,7 +648,7 @@ export function createApiApp(): express.Express {
   });
 
   // --- User Login (blocks unverified email accounts) ---
-  app.post('/api/auth/login', authLimiter, (req, res) => {
+  app.post('/api/auth/login', authLimiter, async (req, res) => {
     const email = sanitizeText(req.body?.email, 160).toLowerCase();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const lockKey = `user:${getClientKey(req)}:${email}`;
@@ -676,6 +695,14 @@ export function createApiApp(): express.Express {
       description: `Signed in via email (@${user.username})`,
     });
     saveDb(db);
+
+    await syncUserEventToSupabase({
+      user,
+      action: 'auth.login',
+      description: `User signed in: ${user.name} (@${user.username}) via email`,
+      ip: req.ip,
+      userAgent: req.get('user-agent'),
+    });
 
     const { token, expiresAt } = createSessionToken(user.id, 'user');
     res.json({
@@ -839,7 +866,7 @@ export function createApiApp(): express.Express {
     });
   });
 
-  app.post('/api/auth/otp/verify', authLimiter, (req, res) => {
+  app.post('/api/auth/otp/verify', authLimiter, async (req, res) => {
     const phone = sanitizeText(req.body?.phone, 24);
     const code = sanitizeText(req.body?.code, 6);
     const digits = normalizePhone(phone);
@@ -925,7 +952,18 @@ export function createApiApp(): express.Express {
         description: `Signed in via phone OTP (@${user.username})`,
       });
     }
+    const isNewOtpUser = (user.loginCount ?? 1) === 1;
     saveDb(db);
+
+    await syncUserEventToSupabase({
+      user,
+      action: isNewOtpUser ? 'auth.otp_register' : 'auth.otp_login',
+      description: isNewOtpUser
+        ? `New user signed up via phone OTP: ${user.name} (@${user.username}, ${user.phone})`
+        : `User signed in via phone OTP: ${user.name} (@${user.username})`,
+      ip: req.ip,
+      userAgent: req.get('user-agent'),
+    });
 
     const { token, expiresAt } = createSessionToken(user.id, 'user');
     res.json({
@@ -937,7 +975,7 @@ export function createApiApp(): express.Express {
   });
 
   // --- Google Quick Sign-In (least-privilege 'user' role only) ---
-  app.post('/api/auth/google', authLimiter, (req, res) => {
+  app.post('/api/auth/google', authLimiter, async (req, res) => {
     const email = sanitizeText(req.body?.email, 160).toLowerCase();
     const name = sanitizeText(req.body?.name, 80);
     const referralCodeUsed = sanitizeText(req.body?.referralCodeUsed, 32).toUpperCase();
@@ -1018,7 +1056,18 @@ export function createApiApp(): express.Express {
         description: `Signed in via Google (@${user.username})`,
       });
     }
+    const isNewGoogleUser = (user.loginCount ?? 1) === 1;
     saveDb(db);
+
+    await syncUserEventToSupabase({
+      user,
+      action: isNewGoogleUser ? 'auth.google_register' : 'auth.google_login',
+      description: isNewGoogleUser
+        ? `New user signed up via Google: ${user.name} (@${user.username}, ${user.email})`
+        : `User signed in via Google: ${user.name} (@${user.username})`,
+      ip: req.ip,
+      userAgent: req.get('user-agent'),
+    });
 
     const { token, expiresAt } = createSessionToken(user.id, 'user');
     res.json({
