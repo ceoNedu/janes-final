@@ -186,21 +186,43 @@ export function AuthGate() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF7F5] dark:bg-[#140F0D] transition-colors duration-200">
-      <header className="w-full max-w-md mx-auto flex items-center justify-between gap-4 px-5 pt-6 sm:pt-10 pb-2">
-        <div className="flex flex-col">
-          <span className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#231714] dark:text-[#F5EFEA]">
+    <div className="relative min-h-screen flex flex-col items-center justify-center bg-[#FAF7F5] dark:bg-[#140F0D] px-5 py-8 sm:p-8 transition-colors duration-200">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20">
+        <ThemeToggle variant="labeled" />
+      </div>
+
+      <main className="w-full max-w-md flex flex-col items-center pt-10 sm:pt-4">
+        <div className="flex flex-col items-center text-center mb-5">
+          <div
+            aria-hidden="true"
+            className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#E04843] to-[#231714] dark:from-[#E04843] dark:to-[#4A2520] text-white flex items-center justify-center shadow-sm ring-1 ring-[#E04843]/20 mb-2.5"
+          >
+            <svg viewBox="0 0 36 36" className="w-7 h-7" fill="none">
+              <path
+                d="M12.5 10v10.2c0 3.2-1.8 5.2-4.6 5.2-1.1 0-2-.3-2.7-.9"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M16.5 11l2.7 14 3.3-9.5 3.3 9.5 2.7-14"
+                stroke="currentColor"
+                strokeWidth="2.3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+          <span className="font-display text-2xl font-bold tracking-tight text-[#231714] dark:text-[#F5EFEA] leading-tight">
             Jane&apos;s World
           </span>
-          <span className="text-[11px] sm:text-xs font-medium text-[#665550] dark:text-[#B8A9A1]">
-            Unisex Hair &amp; Grooming Studio
+          <span className="text-xs font-medium text-[#665550] dark:text-[#B8A9A1] mt-0.5">
+            Unisex Hair Salon
           </span>
         </div>
-        <ThemeToggle variant="compact" />
-      </header>
 
-      <main className="flex-1 flex items-center justify-center p-5 sm:p-8">
-        <div className="w-full max-w-md bg-white dark:bg-[#1C1614] border border-[#E8E0DC] dark:border-[#322723] rounded-2xl p-6 sm:p-8 shadow-sm">
+        <div className="w-full bg-white dark:bg-[#1C1614] border border-[#E8E0DC] dark:border-[#322723] rounded-2xl p-6 sm:p-8 shadow-sm">
           <div className="mb-6">
             <h2 className="font-display text-2xl font-bold text-[#231714] dark:text-[#F5EFEA] tracking-tight">
               {portal === 'admin'

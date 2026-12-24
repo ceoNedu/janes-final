@@ -13,7 +13,7 @@ export function Footer() {
             Jane&apos;s World
           </span>
           <p className="text-sm text-white/75 leading-relaxed max-w-xs">
-            Modern hair and grooming studio delivering flawless wig installations, knotless braids,
+            Unisex hair salon offering wig installations, knotless braids,
             natural hair maintenance, and sharp haircuts for men and children.
           </p>
           <div className="pt-2 space-y-2">
@@ -114,7 +114,7 @@ export function Footer() {
 
       <div className="border-t border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/60">
-          <p>© {new Date().getFullYear()} Jane&apos;s World Beauty &amp; Grooming Studio.</p>
+          <p>© {new Date().getFullYear()} Jane&apos;s World Unisex Hair Salon.</p>
           <p>60% upfront deposit · 5% refund processing fee</p>
         </div>
       </div>

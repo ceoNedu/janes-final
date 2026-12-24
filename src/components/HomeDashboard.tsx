@@ -164,7 +164,7 @@ export function HomeDashboard() {
           <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
             <div className="lg:col-span-5 flex flex-col justify-center space-y-5 sm:space-y-6">
               <p className="text-xs font-semibold tracking-wider text-[#C53631] dark:text-[#F89C98]">
-                Welcome back, {currentUser?.name.split(' ')[0]} · Unisex Hair &amp; Grooming
+                Welcome back, {currentUser?.name.split(' ')[0]} · Unisex Hair Salon
               </p>
               <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.4rem] font-bold tracking-tight text-[#231714] dark:text-[#F5EFEA] leading-[1.06] text-balance">
                 Every crown, every fade, one lively studio.
