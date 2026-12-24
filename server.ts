@@ -95,7 +95,23 @@ const ALLOWED_PAGE_IDS = new Set<PageId>([
 dotenv.config({ path: '.env.local' });
 dotenv.config();
 
-const PORT = Number(process.env.PORT) || 3000;
+function readCliArg(name: string): string | undefined {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === `--${name}` && args[i + 1]) {
+      return args[i + 1];
+    }
+    if (arg.startsWith(`--${name}=`)) {
+      return arg.slice(name.length + 3);
+    }
+  }
+  return undefined;
+}
+
+const cliPort = Number(readCliArg('port'));
+const PORT = Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT) || 3000;
+const HOST = readCliArg('host') || process.env.HOST || '0.0.0.0';
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 const SERVICE_CATEGORIES: readonly ServiceCategory[] = [
@@ -2225,8 +2241,12 @@ async function startStandaloneServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Jane's World server running at http://localhost:${PORT}`);
+  const server = app.listen(PORT, HOST, () => {
+    console.log(`Jane's World server running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+  });
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    console.error(`Failed to start server on ${HOST}:${PORT}:`, err.message);
+    process.exit(1);
   });
 }
 
