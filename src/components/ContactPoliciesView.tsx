@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ChevronDown, Mail, MapPin, Phone } from 'lucide-react';
 import { STUDIO_CONTACT, STUDIO_POLICIES } from '../data/seedData';
 import { useApp } from '../store/AppContext';
+import { BankDetailsCard } from './BankDetailsCard';
 
 export function ContactPoliciesView() {
   const { currentUser, submitInquiry } = useApp();
@@ -72,6 +73,11 @@ export function ContactPoliciesView() {
             <p className="font-semibold text-[#231714] dark:text-[#F5EFEA] mb-1">Opening Hours</p>
             <p>{STUDIO_CONTACT.hours}</p>
           </div>
+
+          <BankDetailsCard
+            heading="Official deposit transfer account"
+            note="Please upload your payment receipt under Payments after transferring so we can verify your booking."
+          />
         </div>
 
         <form

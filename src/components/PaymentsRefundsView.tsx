@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Building2, CreditCard, RotateCcw, Upload } from 'lucide-react';
-import { STUDIO_BANK } from '../data/seedData';
 import { useApp } from '../store/AppContext';
 import { PaymentMethod, PaymentType } from '../types';
+import { BankDetailsCard } from './BankDetailsCard';
 import {
   compressImageFile,
   computeRefundBreakdown,
@@ -343,20 +343,10 @@ export function PaymentsRefundsView() {
 
                 {method === 'bank_transfer' ? (
                   <div className="space-y-4">
-                    <div className="rounded-xl border border-[#E8E0DC] dark:border-[#322723] bg-[#FAF7F5] dark:bg-[#1A1412] p-4 space-y-1.5 text-sm">
-                      <p className="text-xs font-semibold text-[#C53631] dark:text-[#F89C98]">
-                        Transfer exact amount ({formatNaira(computedAmount)}) to:
-                      </p>
-                      <p className="font-semibold text-[#231714] dark:text-[#F5EFEA]">
-                        {STUDIO_BANK.bankName}
-                      </p>
-                      <p className="font-display text-lg font-bold tracking-wider text-[#231714] dark:text-[#F5EFEA] tabular-nums">
-                        {STUDIO_BANK.accountNumber}
-                      </p>
-                      <p className="text-xs text-[#665550] dark:text-[#B8A9A1]">
-                        {STUDIO_BANK.accountName}
-                      </p>
-                    </div>
+                    <BankDetailsCard
+                      heading={`Transfer exact amount (${formatNaira(computedAmount)}) to:`}
+                      note="After completing your transfer, enter your sender name and transfer reference below so we can confirm your booking."
+                    />
 
                     <div className="grid sm:grid-cols-2 gap-4">
                       <div>
@@ -381,7 +371,7 @@ export function PaymentsRefundsView() {
                           required
                           value={transferRef}
                           onChange={(e) => setTransferRef(e.target.value)}
-                          placeholder="e.g. GTB-20261218-889"
+                          placeholder="e.g. OPAY-20261224-889"
                           className="w-full h-11 px-3.5 rounded-xl border border-[#E8E0DC] dark:border-[#3A2D28] bg-white dark:bg-[#140F0D] text-sm text-[#231714] dark:text-[#F5EFEA] placeholder:text-[#9A8A85] dark:placeholder:text-[#7D6E67]"
                         />
                       </div>

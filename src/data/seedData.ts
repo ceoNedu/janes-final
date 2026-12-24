@@ -60,9 +60,9 @@ export const PHOTOS = {
 };
 
 export const STUDIO_BANK = {
-  bankName: 'GTBank (Guaranty Trust Bank)',
-  accountName: "Jane's World Unisex Hair Salon",
-  accountNumber: '0492817365',
+  bankName: 'OPay',
+  accountName: 'Janet Udodirim Onuoha',
+  accountNumber: '9076786207',
 };
 
 export const STUDIO_CONTACT = {

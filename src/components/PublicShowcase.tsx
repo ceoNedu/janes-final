@@ -9,6 +9,7 @@ import {
   STUDIO_CONTACT,
 } from '../data/seedData';
 import type { CatalogCategory, ServiceCategory } from '../types';
+import { BankDetailsCard } from './BankDetailsCard';
 import { BrandMark } from './BrandMark';
 import { StudioImage } from './StudioImage';
 import { ThemeToggle } from './ThemeToggle';
@@ -831,6 +832,11 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
                     </dd>
                   </div>
                 </dl>
+
+                <BankDetailsCard
+                  heading="Deposit transfer account (60% upfront)"
+                  note="Sign in or create an account to upload your transfer receipt and confirm your chair."
+                />
 
                 <div className="flex flex-wrap items-center gap-4 pt-2">
                   <button
