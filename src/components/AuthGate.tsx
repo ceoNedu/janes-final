@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, KeyRound, Mail, Phone, ShieldCheck } from 'lucide-react';
-import { PHOTOS, STUDIO_CONTACT } from '../data/seedData';
+import { STUDIO_CONTACT } from '../data/seedData';
 import { useApp } from '../store/AppContext';
-import { StudioImage } from './StudioImage';
 import { ThemeToggle } from './ThemeToggle';
 
 type PortalTab = 'user' | 'admin';
@@ -187,84 +186,20 @@ export function AuthGate() {
   };
 
   return (
-    <div className="min-h-screen bg-[#1B120F] dark:bg-[#0E0A09] grid grid-cols-1 lg:grid-cols-12 transition-colors duration-200">
-      {/* Unified unisex editorial showcase collage (mobile, tablet & desktop) */}
-      <div className="flex lg:col-span-7 relative flex-col justify-between p-5 sm:p-8 lg:p-10 xl:p-12 overflow-hidden gap-6 lg:gap-8">
-        <div className="relative z-10 flex items-center justify-between gap-4">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            <span className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
-              Jane&apos;s World
-            </span>
-            <span className="text-[11px] sm:text-xs font-medium text-white/75 tracking-wide">
-              Unisex Hair &amp; Grooming Studio
-            </span>
-          </div>
-          <div className="lg:hidden shrink-0">
-            <ThemeToggle variant="compact" />
-          </div>
+    <div className="min-h-screen flex flex-col bg-[#FAF7F5] dark:bg-[#140F0D] transition-colors duration-200">
+      <header className="w-full max-w-md mx-auto flex items-center justify-between gap-4 px-5 pt-6 sm:pt-10 pb-2">
+        <div className="flex flex-col">
+          <span className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#231714] dark:text-[#F5EFEA]">
+            Jane&apos;s World
+          </span>
+          <span className="text-[11px] sm:text-xs font-medium text-[#665550] dark:text-[#B8A9A1]">
+            Unisex Hair &amp; Grooming Studio
+          </span>
         </div>
+        <ThemeToggle variant="compact" />
+      </header>
 
-        {/* Same 3-photo balanced unisex collage across mobile, tablet & desktop */}
-        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-12 gap-3.5 sm:gap-4 items-stretch">
-          <div className="sm:col-span-7">
-            <StudioImage
-              src={PHOTOS.heroSalon}
-              alt="Smiling woman inside Jane's World modern hair and beauty studio"
-              containerClassName="w-full h-full rounded-2xl bg-[#2A1D19] aspect-[4/3] sm:aspect-[4/4] lg:min-h-[420px]"
-              className="object-top"
-              subLabel="Hair & Wig Studio"
-              priceLabel="₦8,000 – ₦30,000"
-            />
-          </div>
-          <div className="sm:col-span-5 grid grid-cols-2 sm:flex sm:flex-col gap-3.5 sm:gap-4">
-            <div className="sm:flex-1 min-h-0">
-              <StudioImage
-                src={PHOTOS.maleHaircut}
-                alt="Barber crafting a clean men's fade haircut"
-                containerClassName="w-full h-full rounded-2xl bg-[#2A1D19] aspect-[4/3] sm:aspect-auto sm:min-h-[195px]"
-                className="object-top"
-                subLabel="Men's Grooming"
-                priceLabel="₦3,000"
-              />
-            </div>
-            <div className="sm:flex-1 min-h-0">
-              <StudioImage
-                src={PHOTOS.wigInstall}
-                alt="Woman wearing sleek long dark hair installation"
-                containerClassName="w-full h-full rounded-2xl bg-[#2A1D19] aspect-[4/3] sm:aspect-auto sm:min-h-[195px]"
-                className="object-top"
-                subLabel="Wigs & Catalog"
-                priceLabel="HD Lace"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="relative z-10 max-w-xl space-y-2.5 sm:space-y-3">
-          <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-white leading-[1.12] text-balance">
-            Built for everyone who walks through the door.
-          </h1>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/80 tabular-nums pt-0.5">
-            <span>Wigs &amp; Frontals</span>
-            <span aria-hidden="true">·</span>
-            <span>Knotless Braids</span>
-            <span aria-hidden="true">·</span>
-            <span>Men&apos;s Fades</span>
-            <span aria-hidden="true">·</span>
-            <span>Kids&apos; Grooming</span>
-            <span aria-hidden="true">·</span>
-            <span>Hair Maintenance</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Right crisp login panel */}
-      <div className="lg:col-span-5 flex flex-col items-center justify-center p-5 sm:p-8 lg:p-10 bg-[#FAF7F5] dark:bg-[#140F0D] transition-colors duration-200">
-        {/* Desktop theme control */}
-        <div className="hidden lg:flex w-full max-w-md items-center justify-end gap-3 mb-5">
-          <ThemeToggle variant="compact" />
-        </div>
-
+      <main className="flex-1 flex items-center justify-center p-5 sm:p-8">
         <div className="w-full max-w-md bg-white dark:bg-[#1C1614] border border-[#E8E0DC] dark:border-[#322723] rounded-2xl p-6 sm:p-8 shadow-sm">
           <div className="mb-6">
             <h2 className="font-display text-2xl font-bold text-[#231714] dark:text-[#F5EFEA] tracking-tight">
@@ -291,44 +226,68 @@ export function AuthGate() {
 
           {portal === 'user' && pendingVerification && (
             <div className="space-y-4">
-              <div className="rounded-xl border border-[#0F766E]/25 bg-[#F0FAF9] dark:bg-[#0F766E]/15 p-4 text-xs text-[#115E59] dark:text-[#99F6E4] leading-relaxed space-y-2">
-                <p className="font-semibold text-sm">Check your inbox to activate your account</p>
-                <p>
-                  We sent a confirmation link to <strong>{pendingVerification.email}</strong>. For
-                  account safety and spam protection, access stays locked until you click that link.
-                </p>
-              </div>
+              {pendingVerification.notice?.mode === 'failed' ? (
+                <div className="rounded-xl border border-[#E04843]/30 bg-[#FDF0EF] dark:bg-[#E04843]/15 p-4 text-xs text-[#7F1D1D] dark:text-[#FECACA] leading-relaxed space-y-2">
+                  <p className="font-semibold text-sm">Verification email could not be delivered</p>
+                  <p>
+                    Your account for <strong>{pendingVerification.email}</strong> was created and
+                    stays locked until verified, but the email provider returned an error:
+                  </p>
+                  <p className="font-medium">
+                    {pendingVerification.notice.error ||
+                      'Please check your email provider settings and click Resend Verification Email.'}
+                  </p>
+                </div>
+              ) : pendingVerification.notice?.mode === 'preview' &&
+                !pendingVerification.notice?.verifyUrl ? (
+                <div className="rounded-xl border border-[#B45309]/30 bg-[#FFFBEB] dark:bg-[#78350F]/20 p-4 text-xs text-[#92400E] dark:text-[#FDE68A] leading-relaxed space-y-2">
+                  <p className="font-semibold text-sm">Email delivery is not configured yet</p>
+                  <p>
+                    Your account for <strong>{pendingVerification.email}</strong> was created and
+                    stays locked until verified. Live verification emails require{' '}
+                    <code>RESEND_API_KEY</code> (and a verified <code>EMAIL_FROM</code> domain) in
+                    the server environment variables.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-[#0F766E]/25 bg-[#F0FAF9] dark:bg-[#0F766E]/15 p-4 text-xs text-[#115E59] dark:text-[#99F6E4] leading-relaxed space-y-2">
+                  <p className="font-semibold text-sm">Check your inbox to activate your account</p>
+                  <p>
+                    We sent a confirmation link to <strong>{pendingVerification.email}</strong>. Check
+                    your Inbox as well as Spam/Junk. Access stays locked until you click that link.
+                  </p>
+                </div>
+              )}
 
-              {pendingVerification.notice?.mode === 'preview' &&
-                pendingVerification.notice?.verifyUrl && (
-                  <div className="rounded-xl border border-[#E04843]/30 bg-[#FDF0EF] dark:bg-[#E04843]/15 p-4 text-xs text-[#7F1D1D] dark:text-[#FECACA] space-y-3">
-                    <p>
-                      Preview mode: live email delivery activates once <code>RESEND_API_KEY</code>{' '}
-                      is added in Secrets. You can test verification right now below:
-                    </p>
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={async () => {
-                        const raw = new URL(pendingVerification.notice!.verifyUrl!).searchParams.get(
-                          'verify_email',
-                        );
-                        if (!raw) return;
-                        setSubmitting(true);
-                        clearError();
-                        try {
-                          const res = await verifyEmailToken(raw);
-                          if (!res.ok) setError(res.error || 'Verification failed.');
-                        } finally {
-                          setSubmitting(false);
-                        }
-                      }}
-                      className="w-full h-10 rounded-xl bg-[#E04843] hover:bg-[#C53631] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
-                    >
-                      {submitting ? 'Verifying...' : 'Confirm My Email Now (Preview)'}
-                    </button>
-                  </div>
-                )}
+              {pendingVerification.notice?.verifyUrl && (
+                <div className="rounded-xl border border-[#E04843]/30 bg-[#FDF0EF] dark:bg-[#E04843]/15 p-4 text-xs text-[#7F1D1D] dark:text-[#FECACA] space-y-3">
+                  <p>
+                    Preview mode: live email delivery activates once <code>RESEND_API_KEY</code> is
+                    configured. You can test verification right now below:
+                  </p>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={async () => {
+                      const raw = new URL(pendingVerification.notice!.verifyUrl!).searchParams.get(
+                        'verify_email',
+                      );
+                      if (!raw) return;
+                      setSubmitting(true);
+                      clearError();
+                      try {
+                        const res = await verifyEmailToken(raw);
+                        if (!res.ok) setError(res.error || 'Verification failed.');
+                      } finally {
+                        setSubmitting(false);
+                      }
+                    }}
+                    className="w-full h-10 rounded-xl bg-[#E04843] hover:bg-[#C53631] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+                  >
+                    {submitting ? 'Verifying...' : 'Confirm My Email Now (Preview)'}
+                  </button>
+                </div>
+              )}
 
               <button
                 type="button"
@@ -815,7 +774,7 @@ export function AuthGate() {
             Questions before booking? Reach us at {STUDIO_CONTACT.phone}
           </p>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

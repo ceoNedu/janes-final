@@ -85,6 +85,36 @@ export function buildWelcomeVerificationCopy(name: string, verifyUrl: string): {
   return { subject, plainText, html, shortMessage };
 }
 
+function stripQuotes(value: string | undefined): string {
+  if (!value) return '';
+  return value.trim().replace(/^["']|["']$/g, '').trim();
+}
+
+function summarizeResendError(status: number, rawMessage: string, fromAddress: string): string {
+  const lower = rawMessage.toLowerCase();
+  if (status === 401 || lower.includes('api key is invalid') || lower.includes('unauthorized')) {
+    return 'Email service rejected the API key. Double-check RESEND_API_KEY in your environment variables.';
+  }
+  if (
+    status === 403 &&
+    (lower.includes('only send testing emails') ||
+      lower.includes('verify a domain') ||
+      lower.includes('not verified'))
+  ) {
+    return 'Resend is still in testing mode: verify your own domain in resend.com and set EMAIL_FROM to an address on that domain to deliver emails to other users.';
+  }
+  if (
+    (status === 403 || status === 422) &&
+    (lower.includes('domain') || lower.includes('from') || lower.includes('sender'))
+  ) {
+    return `The sender address (${fromAddress}) is not verified in Resend yet. Verify that domain in resend.com and update EMAIL_FROM.`;
+  }
+  if (status === 429) {
+    return 'Email sending limit reached briefly. Please wait a minute and try resending.';
+  }
+  return `Verification email could not be sent right now (provider status ${status}). Please check your Resend configuration and try again.`;
+}
+
 export async function sendWelcomeVerificationEmail(params: {
   to: string;
   name: string;
@@ -92,8 +122,9 @@ export async function sendWelcomeVerificationEmail(params: {
   isProd: boolean;
 }): Promise<EmailVerificationNotice> {
   const copy = buildWelcomeVerificationCopy(params.name, params.verifyUrl);
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  const fromAddress = process.env.EMAIL_FROM?.trim() || 'Glamworld <onboarding@resend.dev>';
+  const resendKey = stripQuotes(process.env.RESEND_API_KEY);
+  const fromAddress =
+    stripQuotes(process.env.EMAIL_FROM) || 'Glamworld <onboarding@resend.dev>';
 
   if (resendKey) {
     try {
@@ -110,6 +141,7 @@ export async function sendWelcomeVerificationEmail(params: {
           html: copy.html,
           text: copy.plainText,
         }),
+        signal: AbortSignal.timeout(10000),
       });
       if (response.ok) {
         return {
@@ -120,14 +152,39 @@ export async function sendWelcomeVerificationEmail(params: {
           message: copy.shortMessage,
         };
       }
-      console.error('Welcome email delivery returned status:', response.status);
+      let providerMessage = '';
+      try {
+        const errBody = (await response.json()) as { message?: string; name?: string };
+        providerMessage = typeof errBody?.message === 'string' ? errBody.message : '';
+      } catch {
+        // Ignore non-JSON provider error bodies.
+      }
+      console.error('Welcome email delivery returned status:', response.status, providerMessage);
+      return {
+        sent: false,
+        mode: 'failed',
+        to: params.to,
+        subject: copy.subject,
+        message: copy.shortMessage,
+        error: summarizeResendError(response.status, providerMessage, fromAddress),
+        ...(!params.isProd ? { verifyUrl: params.verifyUrl } : {}),
+      };
     } catch (err) {
       console.error('Welcome email delivery error:', err instanceof Error ? err.message : 'unknown');
+      return {
+        sent: false,
+        mode: 'failed',
+        to: params.to,
+        subject: copy.subject,
+        message: copy.shortMessage,
+        error: 'Could not reach the email delivery service right now. Please try resending in a moment.',
+        ...(!params.isProd ? { verifyUrl: params.verifyUrl } : {}),
+      };
     }
   }
 
   return {
-    sent: true,
+    sent: false,
     mode: 'preview',
     to: params.to,
     subject: copy.subject,

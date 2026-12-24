@@ -122,11 +122,12 @@ export interface UserDirectoryRecord {
 
 export interface EmailVerificationNotice {
   sent: boolean;
-  mode: 'sent' | 'preview';
+  mode: 'sent' | 'preview' | 'failed';
   to: string;
   subject: string;
   message: string;
   verifyUrl?: string;
+  error?: string;
 }
 
 export type ServiceCategory =

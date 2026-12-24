@@ -143,8 +143,15 @@ function resolveAppBaseUrl(req: express.Request): string {
   if (envUrl && /^https?:\/\//i.test(envUrl)) {
     return envUrl.replace(/\/+$/, '');
   }
-  const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : req.protocol || 'http';
-  const host = req.get('host') || `localhost:${PORT}`;
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+    .split(',')[0]
+    .trim();
+  const proto = forwardedProto === 'https' ? 'https' : req.protocol || (process.env.VERCEL ? 'https' : 'http');
+  const host = forwardedHost || req.get('host') || process.env.VERCEL_URL || `localhost:${PORT}`;
   return `${proto}://${host}`;
 }
 

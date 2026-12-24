@@ -531,6 +531,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               : null,
         );
       }
+      if (res.data.emailVerification?.mode === 'failed') {
+        pushToast(
+          res.data.emailVerification.error ||
+            'Could not deliver the verification email right now.',
+          'error',
+        );
+        return { ok: false, error: res.data.emailVerification.error };
+      }
       pushToast(res.data.message || 'Verification email sent! Please check your inbox.');
       return { ok: true };
     },
@@ -559,7 +567,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           notice: res.data.emailVerification,
         });
         setVerificationNotice(null);
-        pushToast('Account created! Please verify the link sent to your email before signing in.');
+        if (res.data.emailVerification?.mode === 'failed') {
+          pushToast(
+            res.data.emailVerification.error ||
+              'Account created, but the verification email could not be delivered.',
+            'error',
+          );
+        } else {
+          pushToast('Account created! Please verify the link sent to your email before signing in.');
+        }
         return {
           ok: true,
           requiresVerification: true,

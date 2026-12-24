@@ -69,10 +69,16 @@ export function EmailVerificationBanner() {
               {verificationNotice?.message ||
                 `Hello ${currentUser.name}, welcome! Thank you for choosing Glamworld. Please confirm your account creation using the verification link sent to ${currentUser.email}.`}
             </p>
-            {previewToken && (
-              <p className="text-[11px] text-[#806F69] dark:text-[#B8A9A1] mt-1">
-                Preview mode: live email delivery activates once <code>RESEND_API_KEY</code> is added. Click Confirm Account below to test verification right away.
+            {verificationNotice?.mode === 'failed' && verificationNotice.error ? (
+              <p className="text-[11px] font-medium text-[#A12622] dark:text-[#FCA5A5] mt-1">
+                {verificationNotice.error}
               </p>
+            ) : (
+              previewToken && (
+                <p className="text-[11px] text-[#806F69] dark:text-[#B8A9A1] mt-1">
+                  Preview mode: live email delivery activates once <code>RESEND_API_KEY</code> is added. Click Confirm Account below to test verification right away.
+                </p>
+              )
             )}
           </div>
         </div>
