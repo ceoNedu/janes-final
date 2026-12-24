@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 import { PHOTOS } from './src/data/seedData.ts';
 import {
   getConfiguredAdminEmail,
@@ -222,7 +221,7 @@ function buildScopedSnapshot(session: { uid: string; role: 'user' | 'admin' }) {
   };
 }
 
-async function createApp() {
+export function createApiApp(): express.Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -2121,8 +2120,18 @@ async function createApp() {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
+  return app;
+}
+
+export const apiApp = createApiApp();
+export default apiApp;
+
+async function startStandaloneServer() {
+  const app = apiApp;
+
   // Vite dev middleware vs static production serving
   if (!IS_PROD) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -2171,4 +2180,16 @@ async function createApp() {
   });
 }
 
-createApp();
+const isServerlessRuntime = Boolean(
+  process.env.VERCEL ||
+    process.env.AWS_LAMBDA_FUNCTION_NAME ||
+    process.env.LAMBDA_TASK_ROOT,
+);
+const isDirectRun =
+  !isServerlessRuntime &&
+  typeof process.argv[1] === 'string' &&
+  /[/\\]?server\.(ts|js|mjs)$/i.test(process.argv[1]);
+
+if (isDirectRun) {
+  void startStandaloneServer();
+}

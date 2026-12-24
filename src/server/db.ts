@@ -38,7 +38,14 @@ export interface StudioDatabase {
   adminClaimed: boolean;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), '.runtime-data');
+const IS_SERVERLESS = Boolean(
+  process.env.VERCEL ||
+    process.env.AWS_LAMBDA_FUNCTION_NAME ||
+    process.env.LAMBDA_TASK_ROOT,
+);
+const DATA_DIR = IS_SERVERLESS
+  ? path.resolve('/tmp', 'janes-world-data')
+  : path.resolve(process.cwd(), '.runtime-data');
 const STORE_PATH = path.resolve(DATA_DIR, 'studio-store.json');
 
 function ensureConfinedPath(targetPath: string): string {
