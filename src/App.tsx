@@ -3,24 +3,56 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
-import { AccountReferralsView } from './components/AccountReferralsView';
-import { AdminDashboard } from './components/AdminDashboard';
-import { AppointmentsView } from './components/AppointmentsView';
-import { AuthGate } from './components/AuthGate';
-import { BookingView } from './components/BookingView';
-import { CatalogView } from './components/CatalogView';
-import { ContactPoliciesView } from './components/ContactPoliciesView';
+import { lazy, Suspense, useState } from 'react';
 import { EmailVerificationBanner } from './components/EmailVerificationBanner';
 import { Footer } from './components/Footer';
-import { HomeDashboard } from './components/HomeDashboard';
 import { Navbar } from './components/Navbar';
-import { PaymentsRefundsView } from './components/PaymentsRefundsView';
 import { PublicShowcase } from './components/PublicShowcase';
-import { ServicesView } from './components/ServicesView';
 import { ToastContainer } from './components/ToastContainer';
 import { AppProvider, useApp } from './store/AppContext';
 import { ThemeProvider } from './store/ThemeContext';
+
+const AuthGate = lazy(() =>
+  import('./components/AuthGate').then((m) => ({ default: m.AuthGate })),
+);
+const HomeDashboard = lazy(() =>
+  import('./components/HomeDashboard').then((m) => ({ default: m.HomeDashboard })),
+);
+const ServicesView = lazy(() =>
+  import('./components/ServicesView').then((m) => ({ default: m.ServicesView })),
+);
+const CatalogView = lazy(() =>
+  import('./components/CatalogView').then((m) => ({ default: m.CatalogView })),
+);
+const BookingView = lazy(() =>
+  import('./components/BookingView').then((m) => ({ default: m.BookingView })),
+);
+const AppointmentsView = lazy(() =>
+  import('./components/AppointmentsView').then((m) => ({ default: m.AppointmentsView })),
+);
+const PaymentsRefundsView = lazy(() =>
+  import('./components/PaymentsRefundsView').then((m) => ({ default: m.PaymentsRefundsView })),
+);
+const AccountReferralsView = lazy(() =>
+  import('./components/AccountReferralsView').then((m) => ({ default: m.AccountReferralsView })),
+);
+const ContactPoliciesView = lazy(() =>
+  import('./components/ContactPoliciesView').then((m) => ({ default: m.ContactPoliciesView })),
+);
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard })),
+);
+
+function ViewFallback() {
+  return (
+    <div className="min-h-[40vh] flex items-center justify-center px-4 py-12">
+      <div
+        className="w-7 h-7 rounded-full border-2 border-[#E8E0DC] dark:border-[#3A2D28] border-t-[#E04843] animate-spin"
+        aria-label="Loading page"
+      />
+    </div>
+  );
+}
 
 function shouldOpenAuthImmediately(): boolean {
   if (typeof window === 'undefined') return false;
@@ -46,10 +78,12 @@ function StudioShell() {
     if (showAuth || pendingVerification) {
       return (
         <>
-          <AuthGate
-            initialMode={authMode}
-            onBackToPreview={() => setShowAuth(false)}
-          />
+          <Suspense fallback={<ViewFallback />}>
+            <AuthGate
+              initialMode={authMode}
+              onBackToPreview={() => setShowAuth(false)}
+            />
+          </Suspense>
           <ToastContainer />
         </>
       );
@@ -73,15 +107,17 @@ function StudioShell() {
       <Navbar />
       <EmailVerificationBanner />
       <main className="flex-1">
-        {activePage === 'home' && <HomeDashboard />}
-        {activePage === 'services' && <ServicesView />}
-        {activePage === 'catalog' && <CatalogView />}
-        {activePage === 'book' && <BookingView />}
-        {activePage === 'appointments' && <AppointmentsView />}
-        {activePage === 'payments' && <PaymentsRefundsView />}
-        {activePage === 'account' && <AccountReferralsView />}
-        {activePage === 'contact' && <ContactPoliciesView />}
-        {activePage === 'admin' && <AdminDashboard />}
+        <Suspense fallback={<ViewFallback />}>
+          {activePage === 'home' && <HomeDashboard />}
+          {activePage === 'services' && <ServicesView />}
+          {activePage === 'catalog' && <CatalogView />}
+          {activePage === 'book' && <BookingView />}
+          {activePage === 'appointments' && <AppointmentsView />}
+          {activePage === 'payments' && <PaymentsRefundsView />}
+          {activePage === 'account' && <AccountReferralsView />}
+          {activePage === 'contact' && <ContactPoliciesView />}
+          {activePage === 'admin' && <AdminDashboard />}
+        </Suspense>
       </main>
       <Footer />
       <ToastContainer />
