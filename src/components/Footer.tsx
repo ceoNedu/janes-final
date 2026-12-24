@@ -1,5 +1,6 @@
 import { STUDIO_CONTACT } from '../data/seedData';
 import { useApp } from '../store/AppContext';
+import { BrandMark } from './BrandMark';
 import { ThemeToggle } from './ThemeToggle';
 
 export function Footer() {
@@ -9,9 +10,12 @@ export function Footer() {
     <footer className="bg-[#231714] dark:bg-[#0D0908] text-white mt-20 border-t border-transparent dark:border-[#2C221E]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10">
         <div className="lg:col-span-4 space-y-4">
-          <span className="font-display text-2xl font-bold tracking-tight text-white">
-            Jane&apos;s World
-          </span>
+          <div className="inline-flex items-center gap-3">
+            <BrandMark size="md" />
+            <span className="font-display text-2xl font-bold tracking-tight text-white">
+              Jane&apos;s World
+            </span>
+          </div>
           <p className="text-sm text-white/75 leading-relaxed max-w-xs">
             Unisex hair salon offering wig installations, knotless braids,
             natural hair maintenance, and sharp haircuts for men and children.

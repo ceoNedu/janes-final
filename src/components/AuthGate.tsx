@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, KeyRound, Mail, Phone, ShieldCheck } from 'lucide-react';
 import { STUDIO_CONTACT } from '../data/seedData';
 import { useApp } from '../store/AppContext';
+import { BrandMark } from './BrandMark';
 import { ThemeToggle } from './ThemeToggle';
 
 type PortalTab = 'user' | 'admin';
@@ -211,27 +212,7 @@ export function AuthGate({ initialMode, onBackToPreview }: AuthGateProps = {}) {
 
       <main className="w-full max-w-md flex flex-col items-center pt-10 sm:pt-4">
         <div className="flex flex-col items-center text-center mb-5">
-          <div
-            aria-hidden="true"
-            className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#E04843] to-[#231714] dark:from-[#E04843] dark:to-[#4A2520] text-white flex items-center justify-center shadow-sm ring-1 ring-[#E04843]/20 mb-2.5"
-          >
-            <svg viewBox="0 0 36 36" className="w-7 h-7" fill="none">
-              <path
-                d="M12.5 10v10.2c0 3.2-1.8 5.2-4.6 5.2-1.1 0-2-.3-2.7-.9"
-                stroke="currentColor"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M16.5 11l2.7 14 3.3-9.5 3.3 9.5 2.7-14"
-                stroke="currentColor"
-                strokeWidth="2.3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
+          <BrandMark size="lg" className="mb-3" />
           <span className="font-display text-2xl font-bold tracking-tight text-[#231714] dark:text-[#F5EFEA] leading-tight">
             Jane&apos;s World
           </span>

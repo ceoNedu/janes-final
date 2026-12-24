@@ -9,6 +9,7 @@ import {
   STUDIO_CONTACT,
 } from '../data/seedData';
 import type { CatalogCategory, ServiceCategory } from '../types';
+import { BrandMark } from './BrandMark';
 import { StudioImage } from './StudioImage';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -124,27 +125,7 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
             onClick={() => goToPage('home')}
             className="inline-flex items-center gap-2.5 shrink-0 group"
           >
-            <span
-              aria-hidden="true"
-              className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#E04843] via-[#C53631] to-[#231714] text-white flex items-center justify-center shadow-sm ring-1 ring-[#231714]/10 dark:ring-white/15 shrink-0 transition-transform duration-200 group-hover:scale-105"
-            >
-              <svg viewBox="0 0 36 36" className="w-5 h-5" fill="none">
-                <path
-                  d="M12.5 10v10.2c0 3.2-1.8 5.2-4.6 5.2-1.1 0-2-.3-2.7-.9"
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M16.5 11l2.7 14 3.3-9.5 3.3 9.5 2.7-14"
-                  stroke="currentColor"
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </span>
+            <BrandMark size="sm" className="transition-transform duration-200 group-hover:scale-105" />
             <span className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#211815] dark:text-[#F4EEE9] whitespace-nowrap">
               Jane&apos;s World
             </span>
@@ -266,7 +247,8 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
                 <div className="lg:col-span-5 flex flex-col justify-between gap-8 lg:py-3">
                   <div className="space-y-5">
-                    <div className="inline-flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-[#231714] to-[#3B211B] dark:from-[#E04843]/25 dark:to-[#2C1B17] text-white px-3.5 py-2 shadow-xs w-fit">
+                    <div className="inline-flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-[#231714] to-[#3B211B] dark:from-[#E04843]/25 dark:to-[#2C1B17] text-white pl-2 pr-4 py-1.5 shadow-xs ring-1 ring-[#C9A96E]/30 w-fit">
+                      <BrandMark size="xs" />
                       <span className="font-display text-xs sm:text-[13px] font-semibold tracking-tight">
                         Jane&apos;s World Unisex Hair Salon
                       </span>
@@ -875,13 +857,16 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
 
       <footer className="bg-[#120C0B] dark:bg-[#080605] text-white/65 border-t border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-          <div className="space-y-1">
-            <p className="font-display text-sm font-semibold text-white">
-              Jane&apos;s World Unisex Hair Salon
-            </p>
-            <p className="text-xs text-white/55">
-              © {new Date().getFullYear()} Jane&apos;s World · 60% deposit · 5% refund fee
-            </p>
+          <div className="inline-flex items-center gap-3">
+            <BrandMark size="md" />
+            <div className="space-y-0.5">
+              <p className="font-display text-sm font-semibold text-white">
+                Jane&apos;s World Unisex Hair Salon
+              </p>
+              <p className="text-xs text-white/55">
+                © {new Date().getFullYear()} Jane&apos;s World · 60% deposit · 5% refund fee
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-xs">
