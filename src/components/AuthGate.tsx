@@ -30,7 +30,12 @@ function clearAdminPortalRoute(): void {
   window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
-export function AuthGate() {
+interface AuthGateProps {
+  initialMode?: UserAuthMode;
+  onBackToPreview?: () => void;
+}
+
+export function AuthGate({ initialMode, onBackToPreview }: AuthGateProps = {}) {
   const {
     adminStatus,
     setupAdmin,
@@ -50,7 +55,9 @@ export function AuthGate() {
   const [portal, setPortal] = useState<PortalTab>(() =>
     isAdminPortalRoute() ? 'admin' : 'user',
   );
-  const [mode, setMode] = useState<UserAuthMode>(capturedRefCode ? 'signup' : 'login');
+  const [mode, setMode] = useState<UserAuthMode>(
+    capturedRefCode ? 'signup' : initialMode || 'login',
+  );
   const [method, setMethod] = useState<MethodTab>('email');
 
   const [name, setName] = useState('');
@@ -187,6 +194,15 @@ export function AuthGate() {
 
   return (
     <div className="relative min-h-screen flex flex-col items-center justify-center bg-[#FAF7F5] dark:bg-[#140F0D] px-5 py-8 sm:p-8 transition-colors duration-200">
+      {onBackToPreview && portal === 'user' && !pendingVerification && (
+        <button
+          type="button"
+          onClick={onBackToPreview}
+          className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 h-10 px-3.5 rounded-xl border border-[#E8E0DC] dark:border-[#3A2D28] bg-white dark:bg-[#221A17] hover:bg-[#FAF7F5] dark:hover:bg-[#2C221E] text-xs font-semibold text-[#231714] dark:text-[#F5EFEA] transition-colors"
+        >
+          ← Back to site
+        </button>
+      )}
       <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20">
         <ThemeToggle variant="labeled" />
       </div>

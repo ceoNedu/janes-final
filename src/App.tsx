@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { useState } from 'react';
 import { AccountReferralsView } from './components/AccountReferralsView';
 import { AdminDashboard } from './components/AdminDashboard';
 import { AppointmentsView } from './components/AppointmentsView';
@@ -15,19 +16,53 @@ import { Footer } from './components/Footer';
 import { HomeDashboard } from './components/HomeDashboard';
 import { Navbar } from './components/Navbar';
 import { PaymentsRefundsView } from './components/PaymentsRefundsView';
+import { PublicShowcase } from './components/PublicShowcase';
 import { ServicesView } from './components/ServicesView';
 import { ToastContainer } from './components/ToastContainer';
 import { AppProvider, useApp } from './store/AppContext';
 import { ThemeProvider } from './store/ThemeContext';
 
-function StudioShell() {
-  const { currentUser, activePage } = useApp();
+function shouldOpenAuthImmediately(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  const hash = window.location.hash.toLowerCase();
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  return (
+    params.get('portal')?.toLowerCase() === 'admin' ||
+    hash === '#admin' ||
+    path.endsWith('/admin') ||
+    Boolean(params.get('verify_email')) ||
+    Boolean(params.get('ref'))
+  );
+}
 
-  // Mandatory login gate: new users must log in before accessing any segment.
+function StudioShell() {
+  const { currentUser, activePage, pendingVerification } = useApp();
+  const [showAuth, setShowAuth] = useState<boolean>(shouldOpenAuthImmediately);
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
+
+  // Show public salon showcase to guests; open sign-in gate for auth actions, admin URL, or email verification.
   if (!currentUser) {
+    if (showAuth || pendingVerification) {
+      return (
+        <>
+          <AuthGate
+            initialMode={authMode}
+            onBackToPreview={() => setShowAuth(false)}
+          />
+          <ToastContainer />
+        </>
+      );
+    }
     return (
       <>
-        <AuthGate />
+        <PublicShowcase
+          onOpenAuth={(mode = 'login') => {
+            setAuthMode(mode);
+            setShowAuth(true);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
         <ToastContainer />
       </>
     );
