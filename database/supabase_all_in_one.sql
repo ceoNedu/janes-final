@@ -669,6 +669,34 @@ create policy "profiles_update_own_non_role" on public.profiles
   for update using (auth.uid() = auth_user_id or public.is_admin())
   with check (public.is_admin() or (auth.uid() = auth_user_id and role = 'user'));
 
+create or replace function public.protect_profile_sensitive_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- Allow service_role (server backend) and verified admins to manage privileged columns.
+  if current_user = 'postgres' or auth.role() = 'service_role' or public.is_admin() then
+    return new;
+  end if;
+  if new.id is distinct from old.id
+     or new.auth_user_id is distinct from old.auth_user_id
+     or new.role is distinct from old.role
+     or new.email_verified is distinct from old.email_verified
+     or new.referral_code is distinct from old.referral_code
+     or new.login_count is distinct from old.login_count then
+    raise exception 'Protected profile fields can only be updated by the server or an administrator.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_profile_columns on public.profiles;
+create trigger trg_protect_profile_columns
+  before update on public.profiles
+  for each row execute function public.protect_profile_sensitive_columns();
+
 -- Website activities policies
 drop policy if exists "activities_select_own_or_admin" on public.website_activities;
 create policy "activities_select_own_or_admin" on public.website_activities
@@ -717,7 +745,10 @@ create policy "orders_select_own_or_admin" on public.orders
 drop policy if exists "orders_insert_own" on public.orders;
 create policy "orders_insert_own" on public.orders
   for insert with check (
-    exists (select 1 from public.profiles p where p.id = user_id and p.auth_user_id = auth.uid())
+    order_status = 'pending'
+    and payment_status = 'unpaid'
+    and amount_paid_confirmed = 0
+    and exists (select 1 from public.profiles p where p.id = user_id and p.auth_user_id = auth.uid())
   );
 
 drop policy if exists "order_items_select_own_or_admin" on public.order_items;
@@ -768,6 +799,10 @@ drop policy if exists "receipts_insert_own_pending" on public.transaction_receip
 create policy "receipts_insert_own_pending" on public.transaction_receipts
   for insert with check (
     verification_status = 'pending_verification'
+    and admin_note is null
+    and verified_at is null
+    and verified_by_user_id is null
+    and verified_by_name is null
     and exists (select 1 from public.profiles p where p.id = user_id and p.auth_user_id = auth.uid())
   );
 
@@ -781,6 +816,8 @@ drop policy if exists "payments_insert_own_pending" on public.payments;
 create policy "payments_insert_own_pending" on public.payments
   for insert with check (
     status = 'pending'
+    and admin_note is null
+    and confirmed_at is null
     and exists (select 1 from public.profiles p where p.id = user_id and p.auth_user_id = auth.uid())
   );
 drop policy if exists "payments_admin_update" on public.payments;
@@ -797,6 +834,9 @@ drop policy if exists "refunds_insert_own_pending" on public.refund_requests;
 create policy "refunds_insert_own_pending" on public.refund_requests
   for insert with check (
     status = 'pending'
+    and admin_note is null
+    and processed_at is null
+    and processed_by_user_id is null
     and exists (select 1 from public.profiles p where p.id = user_id and p.auth_user_id = auth.uid())
   );
 

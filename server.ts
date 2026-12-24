@@ -795,11 +795,19 @@ export function createApiApp(): express.Express {
     }
 
     const digits = normalizePhone(phone);
+    const nowMs = Date.now();
+    for (const [k, entry] of otpChallenges.entries()) {
+      if (nowMs > entry.expiresAt) otpChallenges.delete(k);
+    }
+    if (otpChallenges.size >= 5000) {
+      const oldestKey = otpChallenges.keys().next().value;
+      if (oldestKey) otpChallenges.delete(oldestKey);
+    }
     const code = generateOtpCode();
     otpChallenges.set(digits, {
       phoneDigits: digits,
       codeHash: hashPassword(code),
-      expiresAt: Date.now() + 5 * 60_000,
+      expiresAt: nowMs + 5 * 60_000,
       attempts: 0,
       name: name || undefined,
       username: username || undefined,
@@ -928,12 +936,24 @@ export function createApiApp(): express.Express {
       res.status(403).json({ error: 'Please sign in with your email and password.' });
       return;
     }
-    if (user && user.authMethod === 'email' && user.emailVerified === false) {
+    if (user && user.authMethod === 'email') {
+      if (user.emailVerified === false) {
+        res.status(403).json({
+          error: 'Please verify your email address before signing in. Check your inbox for the confirmation link.',
+          requiresVerification: true,
+          pendingEmail: user.email,
+          pendingName: user.name,
+        });
+        return;
+      }
       res.status(403).json({
-        error: 'Please verify your email address before signing in. Check your inbox for the confirmation link.',
-        requiresVerification: true,
-        pendingEmail: user.email,
-        pendingName: user.name,
+        error: 'This email is registered with a password. Please sign in using the Email tab.',
+      });
+      return;
+    }
+    if (user && user.authMethod === 'phone') {
+      res.status(403).json({
+        error: 'This account uses phone sign-in. Please continue using the Phone tab.',
       });
       return;
     }
@@ -1296,6 +1316,10 @@ export function createApiApp(): express.Express {
       res.status(403).json({ error: 'You cannot reschedule another user’s appointment.' });
       return;
     }
+    if (apt.status === 'cancelled' || apt.status === 'completed') {
+      res.status(400).json({ error: 'Cancelled or completed appointments cannot be rescheduled.' });
+      return;
+    }
     const newDate = req.body?.newDate;
     const newTime = normalizeAppointmentTime(req.body?.newTime);
     if (!isValidDateIso(newDate) || !newTime) {
@@ -1336,6 +1360,10 @@ export function createApiApp(): express.Express {
     }
     if (!canAccessOwnedRecord(req.auth!, apt.userId)) {
       res.status(403).json({ error: 'You cannot cancel another user’s appointment.' });
+      return;
+    }
+    if (apt.status === 'cancelled' || apt.status === 'completed') {
+      res.status(400).json({ error: 'This appointment is already closed.' });
       return;
     }
     const prevStatus = apt.status;
@@ -1515,6 +1543,17 @@ export function createApiApp(): express.Express {
       res.status(403).json({ error: 'You cannot request a refund for another user’s booking.' });
       return;
     }
+    if (apt.paymentStatus === 'refunded') {
+      res.status(400).json({ error: 'This appointment has already been refunded.' });
+      return;
+    }
+    const existingPending = db.refunds.some(
+      (r) => r.appointmentId === apt.id && r.status === 'pending',
+    );
+    if (existingPending) {
+      res.status(409).json({ error: 'A refund request for this appointment is already pending review.' });
+      return;
+    }
 
     const confirmedPaid = db.payments
       .filter((p) => p.appointmentId === apt.id && p.status === 'confirmed')
@@ -1671,12 +1710,16 @@ export function createApiApp(): express.Express {
       res.status(400).json({ error: 'Invalid payment decision.' });
       return;
     }
+    const apt = db.appointments.find((a) => a.id === pay.appointmentId);
+    if (decision === 'confirmed' && apt?.paymentStatus === 'refunded') {
+      res.status(409).json({ error: 'Cannot confirm payment on an already refunded appointment.' });
+      return;
+    }
     const prevStatus = pay.status;
     pay.status = decision;
     pay.adminNote = sanitizeText(req.body?.note, 300) || undefined;
     pay.confirmedAt = new Date().toISOString();
 
-    const apt = db.appointments.find((a) => a.id === pay.appointmentId);
     if (apt) {
       const confirmedSum = db.payments
         .filter((p) => p.appointmentId === apt.id && p.status === 'confirmed')

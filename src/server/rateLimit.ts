@@ -5,9 +5,11 @@ interface Bucket {
 }
 
 const buckets = new Map<string, Bucket>();
-const failedAttempts = new Map<string, { count: number; lockedUntil: number }>();
+const failedAttempts = new Map<string, { count: number; lockedUntil: number; lastAttemptAt: number }>();
 
 const PRUNE_INTERVAL_MS = 60_000;
+const FAILED_IDLE_MS = 60 * 60_000;
+const MAX_MAP_SIZE = 10_000;
 let lastPrune = Date.now();
 
 function pruneOldEntries(now: number, maxWindowMs: number): void {
@@ -19,7 +21,7 @@ function pruneOldEntries(now: number, maxWindowMs: number): void {
     else bucket.timestamps = active;
   }
   for (const [key, entry] of failedAttempts.entries()) {
-    if (entry.lockedUntil < now && entry.count === 0) {
+    if (entry.lockedUntil < now && now - entry.lastAttemptAt > FAILED_IDLE_MS) {
       failedAttempts.delete(key);
     }
   }
@@ -69,6 +71,10 @@ export function createRateLimiter(options: {
     }
 
     recent.push(now);
+    if (!buckets.has(key) && buckets.size >= MAX_MAP_SIZE) {
+      const oldestKey = buckets.keys().next().value;
+      if (oldestKey) buckets.delete(oldestKey);
+    }
     buckets.set(key, { timestamps: recent });
     res.setHeader('X-RateLimit-Limit', String(maxRequests));
     res.setHeader('X-RateLimit-Remaining', String(Math.max(0, maxRequests - recent.length)));
@@ -91,11 +97,17 @@ export function checkLoginLockout(identifier: string): { locked: boolean; retryA
 
 export function recordFailedLogin(identifier: string): void {
   const key = identifier.toLowerCase();
-  const prev = failedAttempts.get(key) ?? { count: 0, lockedUntil: 0 };
+  const now = Date.now();
+  const prev = failedAttempts.get(key) ?? { count: 0, lockedUntil: 0, lastAttemptAt: now };
   const nextCount = prev.count + 1;
+  if (!failedAttempts.has(key) && failedAttempts.size >= MAX_MAP_SIZE) {
+    const oldestKey = failedAttempts.keys().next().value;
+    if (oldestKey) failedAttempts.delete(oldestKey);
+  }
   failedAttempts.set(key, {
     count: nextCount >= MAX_FAILED_LOGINS ? 0 : nextCount,
-    lockedUntil: nextCount >= MAX_FAILED_LOGINS ? Date.now() + LOCKOUT_MS : 0,
+    lockedUntil: nextCount >= MAX_FAILED_LOGINS ? now + LOCKOUT_MS : 0,
+    lastAttemptAt: now,
   });
 }
 
