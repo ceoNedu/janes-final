@@ -13,15 +13,15 @@ export const PHOTOS = {
   authStudio:
     'https://images.pexels.com/photos/705255/pexels-photo-705255.jpeg?auto=compress&cs=tinysrgb&w=1200',
   wigInstall:
-    'https://images.pexels.com/photos/6954127/pexels-photo-6954127.jpeg?auto=compress&cs=tinysrgb&w=900',
+    'https://images.pexels.com/photos/2269878/pexels-photo-2269878.jpeg?auto=compress&cs=tinysrgb&w=900',
   knotlessWithAttach:
     'https://images.pexels.com/photos/13767165/pexels-photo-13767165.jpeg?auto=compress&cs=tinysrgb&w=900',
   knotlessWithoutAttach:
     'https://images.pexels.com/photos/36587243/pexels-photo-36587243.jpeg?auto=compress&cs=tinysrgb&w=900',
   packingGel:
-    'https://images.pexels.com/photos/5319504/pexels-photo-5319504.jpeg?auto=compress&cs=tinysrgb&w=900',
+    'https://images.pexels.com/photos/7446909/pexels-photo-7446909.jpeg?auto=compress&cs=tinysrgb&w=900',
   revamping:
-    'https://images.pexels.com/photos/3993328/pexels-photo-3993328.jpeg?auto=compress&cs=tinysrgb&w=900',
+    'https://images.pexels.com/photos/3993461/pexels-photo-3993461.jpeg?auto=compress&cs=tinysrgb&w=900',
   classicBraid:
     'https://images.pexels.com/photos/7446909/pexels-photo-7446909.jpeg?auto=compress&cs=tinysrgb&w=900',
   femaleStyling:
@@ -31,11 +31,11 @@ export const PHOTOS = {
   maleHaircut:
     'https://images.pexels.com/photos/7447146/pexels-photo-7447146.jpeg?auto=compress&cs=tinysrgb&w=900',
   childHaircut:
-    'https://images.pexels.com/photos/36741613/pexels-photo-36741613.jpeg?auto=compress&cs=tinysrgb&w=900',
+    'https://images.pexels.com/photos/7697363/pexels-photo-7697363.jpeg?auto=compress&cs=tinysrgb&w=900',
   longWavyHair:
     'https://images.pexels.com/photos/2269878/pexels-photo-2269878.jpeg?auto=compress&cs=tinysrgb&w=900',
   curlyWig:
-    'https://images.pexels.com/photos/4718638/pexels-photo-4718638.jpeg?auto=compress&cs=tinysrgb&w=900',
+    'https://images.pexels.com/photos/14296197/pexels-photo-14296197.jpeg?auto=compress&cs=tinysrgb&w=900',
   hairOilBottles:
     'https://images.pexels.com/photos/40557468/pexels-photo-40557468.jpeg?auto=compress&cs=tinysrgb&w=900',
   careProducts:
@@ -51,9 +51,9 @@ export const PHOTOS = {
   stylistAmaka:
     'https://images.pexels.com/photos/14296197/pexels-photo-14296197.jpeg?auto=compress&cs=tinysrgb&w=700',
   stylistTunde:
-    'https://images.pexels.com/photos/12706272/pexels-photo-12706272.jpeg?auto=compress&cs=tinysrgb&w=700',
+    'https://images.pexels.com/photos/32351046/pexels-photo-32351046.jpeg?auto=compress&cs=tinysrgb&w=700',
   stylistChisom:
-    'https://images.pexels.com/photos/5368632/pexels-photo-5368632.jpeg?auto=compress&cs=tinysrgb&w=700',
+    'https://images.pexels.com/photos/7755536/pexels-photo-7755536.jpeg?auto=compress&cs=tinysrgb&w=700',
   fadeRear:
     'https://images.pexels.com/photos/32351046/pexels-photo-32351046.jpeg?auto=compress&cs=tinysrgb&w=900',
   kidChair:
@@ -62,7 +62,7 @@ export const PHOTOS = {
 
 export const STUDIO_BANK = {
   bankName: 'GTBank (Guaranty Trust Bank)',
-  accountName: "Jane's World Beauty Studio",
+  accountName: "Jane's World Unisex Hair Salon",
   accountNumber: '0492817365',
 };
 
@@ -338,7 +338,7 @@ export const SEED_STYLISTS: Stylist[] = [
   {
     id: 'sty_tunde',
     name: 'Tunde Balogun',
-    title: 'Master Barber & Kids Groomer',
+    title: "Master Barber & Children's Haircuts",
     specialties: ['Haircuts'],
     experienceYears: 8,
     bio: 'Delivers razor-sharp skin fades, classic gentlemen cuts, and calm, patient haircuts for young boys.',

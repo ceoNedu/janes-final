@@ -210,11 +210,11 @@ export function HomeDashboard() {
                 <div className="sm:flex-1 min-h-0">
                   <StudioImage
                     src={PHOTOS.maleHaircut}
-                    alt="Precision men's skin fade in Jane's World grooming lounge"
+                    alt="Precision men's skin fade haircut at Jane's World Unisex Hair Salon"
                     containerClassName="w-full h-full rounded-2xl aspect-[4/3] sm:aspect-auto sm:min-h-[175px]"
                     className="object-top"
                     priceLabel="₦3,000"
-                    subLabel="Men's Grooming"
+                    subLabel="Men's Haircuts"
                   />
                 </div>
                 <div className="sm:flex-1 min-h-0">
@@ -320,7 +320,7 @@ export function HomeDashboard() {
               Explore Every Category
             </h2>
             <p className="mt-1.5 text-sm text-[#665550] dark:text-[#B8A9A1]">
-              Jump straight to the department, grooming lane, or hair collection that fits your
+              Jump straight to the service, haircut style, or hair collection that fits your
               next look.
             </p>
           </div>

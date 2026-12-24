@@ -28,9 +28,32 @@ export function Navbar() {
         <button
           type="button"
           onClick={() => handleNav('home')}
-          className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#231714] dark:text-[#F5EFEA] whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2.5 shrink-0 group"
         >
-          Jane&apos;s World
+          <span
+            aria-hidden="true"
+            className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#E04843] via-[#C53631] to-[#231714] text-white flex items-center justify-center shadow-sm ring-1 ring-[#231714]/10 dark:ring-white/15 shrink-0 transition-transform duration-200 group-hover:scale-105"
+          >
+            <svg viewBox="0 0 36 36" className="w-5 h-5" fill="none">
+              <path
+                d="M12.5 10v10.2c0 3.2-1.8 5.2-4.6 5.2-1.1 0-2-.3-2.7-.9"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M16.5 11l2.7 14 3.3-9.5 3.3 9.5 2.7-14"
+                stroke="currentColor"
+                strokeWidth="2.3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+          <span className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#231714] dark:text-[#F5EFEA] whitespace-nowrap">
+            Jane&apos;s World
+          </span>
         </button>
 
         {/* Zone 2: 5 concise single-line nav links (visible on md/tablet & desktop) */}

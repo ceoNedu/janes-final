@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Menu, X } from 'lucide-react';
+import { ArrowRight, Menu, Star, X } from 'lucide-react';
 import {
   PHOTOS,
   SEED_CATALOG,
@@ -16,13 +16,17 @@ interface PublicShowcaseProps {
   onOpenAuth: (initialMode?: 'login' | 'signup') => void;
 }
 
-const SERVICE_FILTERS: readonly ('All' | ServiceCategory)[] = [
-  'All',
+const SERVICE_CATEGORIES: readonly ServiceCategory[] = [
   'Wigs & Frontals',
   'Braids',
   'Styling',
   'Hair Care',
   'Haircuts',
+];
+
+const SERVICE_FILTERS: readonly ('All' | ServiceCategory)[] = [
+  'All',
+  ...SERVICE_CATEGORIES,
 ];
 
 const CATALOG_FILTERS: readonly ('All' | CatalogCategory)[] = [
@@ -47,6 +51,7 @@ function formatNaira(amount: number): string {
 export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
   const [serviceFilter, setServiceFilter] = useState<'All' | ServiceCategory>('All');
   const [catalogFilter, setCatalogFilter] = useState<'All' | CatalogCategory>('All');
+  const [recommendCategory, setRecommendCategory] = useState<ServiceCategory>('Wigs & Frontals');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const visibleServices = useMemo(() => {
@@ -59,16 +64,49 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
     return SEED_CATALOG.filter((p) => p.category === catalogFilter);
   }, [catalogFilter]);
 
+  const recommendedStylist = useMemo(() => {
+    const candidates = SEED_STYLISTS.filter((st) => st.specialties.includes(recommendCategory));
+    const pool = candidates.length > 0 ? candidates : SEED_STYLISTS;
+    return [...pool].sort((a, b) => {
+      if (a.recommended !== b.recommended) return a.recommended ? -1 : 1;
+      if (b.rating !== a.rating) return b.rating - a.rating;
+      return b.completedJobs - a.completedJobs;
+    })[0];
+  }, [recommendCategory]);
+
   return (
     <div className="min-h-screen flex flex-col bg-white dark:bg-[#120E0C] text-[#211815] dark:text-[#F4EEE9] transition-colors duration-200 overflow-x-clip">
-      {/* Three-zone single-row header kept slim for phones and tablets */}
+      {/* Slim sticky header with standout JW emblem and top-right standalone theme control */}
       <header className="sticky top-0 z-40 border-b border-[#EAE3DD] dark:border-[#2A221E] bg-white/95 dark:bg-[#120E0C]/95 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-4 lg:gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-3 sm:gap-5 lg:gap-8">
           <a
             href="#top"
-            className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#211815] dark:text-[#F4EEE9] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2.5 shrink-0 group"
           >
-            Jane&apos;s World
+            <span
+              aria-hidden="true"
+              className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#E04843] via-[#C53631] to-[#231714] text-white flex items-center justify-center shadow-sm ring-1 ring-[#231714]/10 dark:ring-white/15 shrink-0 transition-transform duration-200 group-hover:scale-105"
+            >
+              <svg viewBox="0 0 36 36" className="w-5 h-5" fill="none">
+                <path
+                  d="M12.5 10v10.2c0 3.2-1.8 5.2-4.6 5.2-1.1 0-2-.3-2.7-.9"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M16.5 11l2.7 14 3.3-9.5 3.3 9.5 2.7-14"
+                  stroke="currentColor"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+            <span className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#211815] dark:text-[#F4EEE9] whitespace-nowrap">
+              Jane&apos;s World
+            </span>
           </a>
 
           <nav
@@ -86,7 +124,8 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
             ))}
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Top-right actions: standalone theme toggle always visible on mobile, tablet & desktop */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={() => onOpenAuth('login')}
@@ -97,16 +136,20 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
             <button
               type="button"
               onClick={() => onOpenAuth('signup')}
-              className="inline-flex items-center justify-center h-10 sm:h-10 px-4 sm:px-5 rounded-lg bg-[#211815] hover:bg-[#E04843] dark:bg-[#E04843] dark:hover:bg-[#C53631] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center justify-center h-10 px-4 sm:px-5 rounded-lg bg-[#211815] hover:bg-[#E04843] dark:bg-[#E04843] dark:hover:bg-[#C53631] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
             >
               Book a chair
             </button>
+
+            <ThemeToggle variant="compact" className="sm:hidden" />
+            <ThemeToggle variant="labeled" className="hidden sm:block" />
+
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
-              className="md:hidden w-10 h-10 rounded-lg border border-[#E5DDD6] dark:border-[#322924] flex items-center justify-center text-[#211815] dark:text-[#F4EEE9] shrink-0"
+              className="md:hidden w-10 h-10 rounded-xl border border-[#E5DDD6] dark:border-[#322924] bg-white dark:bg-[#221A17] flex items-center justify-center text-[#211815] dark:text-[#F4EEE9] shrink-0"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
@@ -148,35 +191,32 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
                 Create account &amp; book
               </button>
             </div>
-
-            <div className="pt-4 mt-2 border-t border-[#F2ECE7] dark:border-[#261E1A] flex items-center justify-between gap-3">
-              <span className="text-xs font-medium text-[#6B5C56] dark:text-[#A99B93]">
-                Appearance
-              </span>
-              <ThemeToggle variant="segmented" />
-            </div>
           </div>
         )}
       </header>
 
       <main id="top" className="flex-1">
-        {/* Editorial Hero */}
+        {/* Editorial Hero with standout brand badge & diverse real photography */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-8 pb-14 sm:pt-12 sm:pb-20 lg:pt-14 lg:pb-24">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-            <div className="lg:col-span-5 flex flex-col justify-between gap-8 lg:py-4">
+            <div className="lg:col-span-5 flex flex-col justify-between gap-8 lg:py-3">
               <div className="space-y-5">
-                <p className="text-xs sm:text-sm text-[#6B5C56] dark:text-[#B2A49C]">
-                  Lekki Phase 1, Lagos · Unisex hair salon
-                </p>
-                <h1 className="font-display text-[2.2rem] sm:text-5xl lg:text-[3.35rem] font-semibold tracking-tight text-[#211815] dark:text-[#F4EEE9] leading-[1.06] text-balance">
-                  Clean braids, laid frontals, and sharp cuts for the whole family.
+                <div className="inline-flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-[#231714] to-[#3B211B] dark:from-[#E04843]/20 dark:to-[#2C1B17] text-white px-3.5 py-2 shadow-xs w-fit">
+                  <span className="font-display text-xs sm:text-[13px] font-semibold tracking-tight">
+                    Jane&apos;s World Unisex Hair Salon
+                  </span>
+                </div>
+
+                <h1 className="font-display text-[2.2rem] sm:text-5xl lg:text-[3.3rem] font-semibold tracking-tight text-[#211815] dark:text-[#F4EEE9] leading-[1.06] text-balance">
+                  Neat braids, laid frontals, and clean cuts for everyone.
                 </h1>
+
                 <p className="text-[15px] sm:text-base text-[#5C4E48] dark:text-[#C5B8B0] leading-relaxed max-w-md">
-                  Wig installations, tension-free knotless braids, packing gel, wig revamping, and
-                  fresh haircuts for women, men, and children—done properly, never rushed.
+                  Wig installations, lightweight knotless braids, packing gel, hair revamping, and
+                  sharp haircuts for women, men, and children—finished with real care.
                 </p>
 
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-2">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-1">
                   <button
                     type="button"
                     onClick={() => onOpenAuth('signup')}
@@ -186,42 +226,37 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                   <a
-                    href="#services"
+                    href="#stylists"
                     className="inline-flex items-center min-h-[44px] text-sm font-semibold text-[#211815] dark:text-[#F4EEE9] underline underline-offset-4 decoration-[#C8B9B0] dark:decoration-[#52453E] hover:decoration-[#E04843] transition-colors whitespace-nowrap"
                   >
-                    See price list
+                    Find your stylist
                   </a>
                 </div>
               </div>
 
-              <div className="pt-6 border-t border-[#EAE3DD] dark:border-[#2A221E] flex flex-wrap items-baseline justify-between gap-4 text-xs sm:text-[13px] text-[#6B5C56] dark:text-[#B2A49C] tabular-nums">
-                <div>
-                  <span className="font-semibold text-[#211815] dark:text-[#F4EEE9]">
-                    {STUDIO_CONTACT.address.split(',')[0]}
-                  </span>
-                  <span className="mx-2 text-[#C8B9B0] dark:text-[#4D413B]">·</span>
-                  <span>Lekki Phase 1</span>
-                </div>
-                <div>
-                  <span>Open daily from 8:30 AM</span>
-                </div>
+              <div className="pt-6 border-t border-[#EAE3DD] dark:border-[#2A221E] flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs sm:text-[13px] text-[#6B5C56] dark:text-[#B2A49C] tabular-nums">
+                <span>Women, men &amp; children</span>
+                <span aria-hidden="true">·</span>
+                <span>Open daily from 8:30 AM</span>
+                <span aria-hidden="true">·</span>
+                <span>60% deposit to book</span>
               </div>
             </div>
 
             <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-4">
               <div className="sm:col-span-7">
                 <StudioImage
-                  src={PHOTOS.heroSalon}
-                  alt="Client getting styled inside Jane's World Unisex Hair Salon"
-                  containerClassName="w-full h-full rounded-xl aspect-[4/3] sm:aspect-auto sm:min-h-[460px]"
+                  src={PHOTOS.knotlessWithAttach}
+                  alt="Neat waist-length brown knotless braids"
+                  containerClassName="w-full h-full rounded-xl aspect-[4/5] sm:aspect-auto sm:min-h-[460px]"
                   className="object-top"
                 />
               </div>
               <div className="sm:col-span-5 grid grid-cols-2 sm:flex sm:flex-col gap-3 sm:gap-4">
                 <div className="sm:flex-1 min-h-0">
                   <StudioImage
-                    src={PHOTOS.wigInstall}
-                    alt="Frontal wig installation and styling"
+                    src={PHOTOS.longWavyHair}
+                    alt="Sleek bone-straight frontal wig installation"
                     containerClassName="w-full h-full rounded-xl aspect-[4/5] sm:aspect-auto sm:min-h-[222px]"
                     className="object-top"
                   />
@@ -229,7 +264,7 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
                 <div className="sm:flex-1 min-h-0">
                   <StudioImage
                     src={PHOTOS.maleHaircut}
-                    alt="Fresh men's fade haircut"
+                    alt="Sharp men's skin fade haircut"
                     containerClassName="w-full h-full rounded-xl aspect-[4/5] sm:aspect-auto sm:min-h-[222px]"
                     className="object-top"
                   />
@@ -244,35 +279,35 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-12 grid grid-cols-1 md:grid-cols-3 gap-7 md:gap-10">
             <div>
               <h2 className="font-display text-base font-semibold text-[#211815] dark:text-[#F4EEE9]">
-                01. Choose your style &amp; stylist
+                01. Pick your style &amp; stylist
               </h2>
               <p className="mt-1.5 text-sm text-[#5C4E48] dark:text-[#C0B3AA] leading-relaxed">
-                Every service lists honest pricing and session length upfront so you know what to
-                expect before stepping in.
+                See real prices and timings upfront, and get matched with the right stylist for the
+                exact service you want.
               </p>
             </div>
             <div>
               <h2 className="font-display text-base font-semibold text-[#211815] dark:text-[#F4EEE9]">
-                02. Hold your chair with 60%
+                02. Reserve your chair with 60%
               </h2>
               <p className="mt-1.5 text-sm text-[#5C4E48] dark:text-[#C0B3AA] leading-relaxed">
-                Lock in your date and time online with a 60% deposit, then pay the remaining 40%
-                balance in the salon.
+                Secure your date and time with a 60% deposit transfer, then pay the remaining 40%
+                balance when you visit.
               </p>
             </div>
             <div>
               <h2 className="font-display text-base font-semibold text-[#211815] dark:text-[#F4EEE9]">
-                03. Manage bookings easily
+                03. Track bookings &amp; receipts
               </h2>
               <p className="mt-1.5 text-sm text-[#5C4E48] dark:text-[#C0B3AA] leading-relaxed">
-                Keep payment receipts, request reschedules, or cancel for a refund (minus a 5%
-                processing fee) right from your account.
+                View confirmed receipts, request reschedules, or cancel for a refund (minus a 5%
+                processing fee) from your account.
               </p>
             </div>
           </div>
         </section>
 
-        {/* Services & Price List — editorial ledger instead of boxed cards */}
+        {/* Services & Price List — editorial ledger */}
         <section
           id="services"
           className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-16 sm:py-24"
@@ -283,8 +318,8 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
                 Services &amp; price list
               </h2>
               <p className="text-sm sm:text-[15px] text-[#5C4E48] dark:text-[#C0B3AA]">
-                Clear, transparent rates for women, men, and children. Select any style below to
-                reserve your slot.
+                Honest rates for women, men, and children. Select any service to book or jump to
+                our stylist recommendations below.
               </p>
             </div>
 
@@ -360,14 +395,23 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
                     </p>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenAuth('signup')}
-                    className="mt-3 inline-flex items-center gap-1.5 min-h-[36px] text-xs sm:text-[13px] font-semibold text-[#C53631] dark:text-[#F49B97] hover:text-[#211815] dark:hover:text-white underline underline-offset-4 decoration-[#E04843]/40 hover:decoration-current transition-colors"
-                  >
-                    <span>Book this service</span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
+                  <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpenAuth('signup')}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] text-xs sm:text-[13px] font-semibold text-[#C53631] dark:text-[#F49B97] hover:text-[#211815] dark:hover:text-white underline underline-offset-4 decoration-[#E04843]/40 hover:decoration-current transition-colors"
+                    >
+                      <span>Book this service</span>
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <a
+                      href="#stylists"
+                      onClick={() => setRecommendCategory(service.category)}
+                      className="text-xs text-[#6B5C56] dark:text-[#A99B93] hover:text-[#211815] dark:hover:text-white underline-offset-4 hover:underline transition-colors"
+                    >
+                      See recommended stylist
+                    </a>
+                  </div>
                 </div>
               </article>
             ))}
@@ -386,8 +430,8 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
                   Hair &amp; care catalog
                 </h2>
                 <p className="text-sm sm:text-[15px] text-[#5C4E48] dark:text-[#C0B3AA]">
-                  Wigs, raw bundles, braiding attachments, and scalp care stocked directly inside the
-                  salon for pick-up or fitting.
+                  Wigs, raw bundles, braiding attachments, and scalp care stocked inside the salon
+                  for pick-up or fitting.
                 </p>
               </div>
 
@@ -465,57 +509,140 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
           </div>
         </section>
 
-        {/* Stylists — tall unboxed portraits */}
+        {/* Stylist Recommendation + Team Portraits */}
         <section
           id="stylists"
           className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-16 sm:py-24"
         >
-          <div className="max-w-xl space-y-2 mb-10 sm:mb-12">
+          <div className="max-w-2xl space-y-2 mb-8">
             <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#211815] dark:text-[#F4EEE9]">
-              Meet our stylists
+              Stylist recommendations
             </h2>
             <p className="text-sm sm:text-[15px] text-[#5C4E48] dark:text-[#C0B3AA]">
-              Experienced hands specializing in wigs, knotless braiding, hair care, and family
-              haircuts.
+              Pick what you want done and we&apos;ll point you to the best specialist on our team.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10">
-            {SEED_STYLISTS.map((stylist) => (
-              <article key={stylist.id} className="group flex flex-col">
-                <StudioImage
-                  src={stylist.imageUrl}
-                  alt={stylist.name}
-                  containerClassName="w-full aspect-[4/5] rounded-xl"
-                  className="object-top group-hover:scale-[1.02]"
-                />
-                <div className="pt-4 space-y-1.5 flex-1 flex flex-col">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="font-display text-lg font-semibold text-[#211815] dark:text-[#F4EEE9]">
-                      {stylist.name}
-                    </h3>
-                    <span className="text-xs text-[#6B5C56] dark:text-[#A99B93] tabular-nums shrink-0">
-                      {stylist.experienceYears} yrs
-                    </span>
-                  </div>
-                  <p className="text-xs sm:text-[13px] font-medium text-[#C53631] dark:text-[#F49B97]">
-                    {stylist.title.replace('Kids Groomer', "Children's Cuts")}
-                  </p>
-                  <p className="text-sm text-[#5C4E48] dark:text-[#C0B3AA] leading-relaxed flex-1 pt-0.5">
-                    {stylist.bio}
-                  </p>
-                  <p className="text-xs text-[#6B5C56] dark:text-[#A99B93] pt-2">
-                    {stylist.specialties.join(' · ')}
-                  </p>
+          {/* Interactive category matcher */}
+          <div className="mb-14 rounded-2xl border border-[#EAE3DD] dark:border-[#2E2520] bg-[#FAF7F5] dark:bg-[#191411] overflow-hidden">
+            <div className="px-5 sm:px-7 pt-5 pb-4 border-b border-[#EAE3DD] dark:border-[#2E2520] flex flex-wrap items-center gap-2">
+              {SERVICE_CATEGORIES.map((cat) => {
+                const active = recommendCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setRecommendCategory(cat)}
+                    className={`px-3.5 py-2 min-h-[40px] rounded-lg text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-[#211815] dark:bg-[#E04843] text-white'
+                        : 'bg-white dark:bg-[#231B18] border border-[#E5DDD6] dark:border-[#362B26] text-[#5C4E48] dark:text-[#C5B8B0] hover:text-[#211815] dark:hover:text-white'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+
+            {recommendedStylist && (
+              <div className="p-5 sm:p-7 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                <div className="md:col-span-4 lg:col-span-3">
+                  <StudioImage
+                    src={recommendedStylist.imageUrl}
+                    alt={recommendedStylist.name}
+                    containerClassName="w-full aspect-[4/4] md:aspect-[4/5] rounded-xl"
+                    className="object-top"
+                  />
                 </div>
-              </article>
-            ))}
+                <div className="md:col-span-8 lg:col-span-9 space-y-3">
+                  <p className="text-xs sm:text-[13px] font-semibold text-[#C53631] dark:text-[#F49B97]">
+                    Recommended for {recommendCategory}
+                  </p>
+                  <h3 className="font-display text-2xl sm:text-3xl font-semibold text-[#211815] dark:text-[#F4EEE9]">
+                    {recommendedStylist.name}
+                  </h3>
+                  <p className="text-sm font-medium text-[#5C4E48] dark:text-[#C5B8B0]">
+                    {recommendedStylist.title}
+                  </p>
+                  <p className="text-sm sm:text-[15px] text-[#4C3F3A] dark:text-[#D5C9C1] leading-relaxed max-w-2xl">
+                    {recommendedStylist.bio}
+                  </p>
+
+                  <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-[13px] text-[#6B5C56] dark:text-[#B2A49C] tabular-nums">
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#211815] dark:text-[#F4EEE9]">
+                      <Star className="w-3.5 h-3.5 fill-[#E59D2C] text-[#E59D2C]" aria-hidden="true" />
+                      {recommendedStylist.rating.toFixed(2)}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{recommendedStylist.experienceYears} years experience</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{recommendedStylist.completedJobs.toLocaleString('en-NG')} sessions</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{recommendedStylist.specialties.join(' / ')}</span>
+                  </div>
+
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpenAuth('signup')}
+                      className="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#E04843] hover:bg-[#C53631] text-white text-sm font-semibold transition-colors whitespace-nowrap"
+                    >
+                      <span>Book with {recommendedStylist.name.split(' ')[0]}</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <h3 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#211815] dark:text-[#F4EEE9] mb-8">
+            Meet the full team
+          </h3>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10">
+            {SEED_STYLISTS.map((stylist) => {
+              const isMatch = stylist.id === recommendedStylist?.id;
+              return (
+                <article key={stylist.id} className="group flex flex-col">
+                  <StudioImage
+                    src={stylist.imageUrl}
+                    alt={stylist.name}
+                    containerClassName={`w-full aspect-[4/5] rounded-xl ${
+                      isMatch ? 'ring-2 ring-[#E04843] ring-offset-2 ring-offset-white dark:ring-offset-[#120E0C]' : ''
+                    }`}
+                    className="object-top group-hover:scale-[1.02]"
+                  />
+                  <div className="pt-4 space-y-1.5 flex-1 flex flex-col">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h4 className="font-display text-lg font-semibold text-[#211815] dark:text-[#F4EEE9]">
+                        {stylist.name}
+                      </h4>
+                      <span className="text-xs text-[#6B5C56] dark:text-[#A99B93] tabular-nums shrink-0">
+                        {stylist.experienceYears} yrs
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-[13px] font-medium text-[#C53631] dark:text-[#F49B97]">
+                      {stylist.title}
+                      {stylist.recommended ? ' · Recommended' : ''}
+                    </p>
+                    <p className="text-sm text-[#5C4E48] dark:text-[#C0B3AA] leading-relaxed flex-1 pt-0.5">
+                      {stylist.bio}
+                    </p>
+                    <p className="text-xs text-[#6B5C56] dark:text-[#A99B93] pt-2 tabular-nums">
+                      {stylist.specialties.join(' · ')}
+                    </p>
+                  </div>
+                </article>
+              );
+            })}
           </div>
 
           {/* Client notes positioned directly beneath stylists */}
           <div className="mt-20 pt-14 border-t border-[#EAE3DD] dark:border-[#2A221E]">
             <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#211815] dark:text-[#F4EEE9] mb-9">
-              From recent chairs
+              From recent clients
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-12">
               {SEED_REVIEWS.map((review) => (
@@ -536,7 +663,7 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
           </div>
         </section>
 
-        {/* Closing Visit & Booking Band */}
+        {/* Closing Visit & Booking Band — address lives cleanly down here */}
         <section
           id="visit"
           className="bg-[#18110F] dark:bg-[#0C0908] text-[#F5EFEA] border-t border-white/10"
@@ -554,24 +681,20 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
             <div className="lg:col-span-6 space-y-6">
               <div className="space-y-3">
                 <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight leading-tight text-balance">
-                  Come by when you&apos;re ready for your next style.
+                  Ready for your next style?
                 </h2>
                 <p className="text-sm sm:text-[15px] text-white/75 leading-relaxed max-w-lg">
-                  Create your free account to pick a date, upload your 60% deposit receipt or pay at
-                  checkout, and keep track of your appointments and receipts in one place.
+                  Create your free account to pick your preferred stylist and slot, lock it in with
+                  a 60% deposit, and keep every receipt in one place.
                 </p>
               </div>
 
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 pt-4 border-t border-white/12 text-sm">
                 <div>
-                  <dt className="text-xs text-white/55">Address</dt>
-                  <dd className="mt-1 text-white/90">{STUDIO_CONTACT.address}</dd>
-                </div>
-                <div>
                   <dt className="text-xs text-white/55">Phone</dt>
                   <dd className="mt-1 text-white/90 tabular-nums">{STUDIO_CONTACT.phone}</dd>
                 </div>
-                <div className="sm:col-span-2">
+                <div>
                   <dt className="text-xs text-white/55">Hours</dt>
                   <dd className="mt-1 text-white/90">{STUDIO_CONTACT.hours}</dd>
                 </div>
@@ -581,6 +704,10 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
                     60% deposit confirms your chair; remaining 40% is paid at the salon. Approved
                     refunds carry a 5% processing fee.
                   </dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-white/55">Salon address</dt>
+                  <dd className="mt-1 text-white/90">{STUDIO_CONTACT.address}</dd>
                 </div>
               </dl>
 
@@ -630,9 +757,6 @@ export function PublicShowcase({ onOpenAuth }: PublicShowcaseProps) {
             <a href="#visit" className="hover:text-white transition-colors">
               Visit
             </a>
-            <div className="pl-0 sm:pl-4 sm:border-l sm:border-white/15">
-              <ThemeToggle variant="dark-surface" />
-            </div>
           </div>
         </div>
       </footer>
