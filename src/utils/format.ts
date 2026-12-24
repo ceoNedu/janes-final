@@ -141,7 +141,7 @@ export function getTodayISO(): string {
 export function isValidImageUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed) return false;
-  if (/^\/images\/[a-z0-9._-]+\.(?:jpe?g|png|webp)$/i.test(trimmed)) {
+  if (/^\/(?:src\/assets\/)?images\/[a-z0-9._-]+\.(?:jpe?g|png|webp)$/i.test(trimmed)) {
     return !trimmed.includes('..');
   }
   if (trimmed.startsWith('data:image/')) {

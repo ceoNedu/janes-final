@@ -48,6 +48,7 @@ export function AuthGate({ initialMode, onBackToPreview }: AuthGateProps = {}) {
     pendingVerification,
     clearPendingVerification,
     verifyEmailToken,
+    verifyEmailCode,
     resendVerificationEmail,
     capturedRefCode,
   } = useApp();
@@ -69,6 +70,7 @@ export function AuthGate({ initialMode, onBackToPreview }: AuthGateProps = {}) {
 
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
+  const [emailCode, setEmailCode] = useState('');
   const [previewOtp, setPreviewOtp] = useState<string | null>(null);
 
   const [adminName, setAdminName] = useState('Studio Admin');
@@ -273,57 +275,118 @@ export function AuthGate({ initialMode, onBackToPreview }: AuthGateProps = {}) {
                   </p>
                   <p className="font-medium">
                     {pendingVerification.notice.error ||
-                      'Please check your email provider settings and click Resend Verification Email.'}
+                      'Please check your email settings and click Resend Verification Code.'}
                   </p>
                 </div>
               ) : pendingVerification.notice?.mode === 'preview' &&
-                !pendingVerification.notice?.verifyUrl ? (
+                !pendingVerification.notice?.verifyUrl &&
+                !pendingVerification.notice?.previewCode ? (
                 <div className="rounded-xl border border-[#B45309]/30 bg-[#FFFBEB] dark:bg-[#78350F]/20 p-4 text-xs text-[#92400E] dark:text-[#FDE68A] leading-relaxed space-y-2">
                   <p className="font-semibold text-sm">Email delivery is not configured yet</p>
                   <p>
                     Your account for <strong>{pendingVerification.email}</strong> was created and
-                    stays locked until verified. Live verification emails require{' '}
-                    <code>RESEND_API_KEY</code> (and a verified <code>EMAIL_FROM</code> domain) in
-                    the server environment variables.
+                    stays locked until verified. Configure Gmail SMTP (<code>SMTP_USER</code> and{' '}
+                    <code>SMTP_PASS</code>) or <code>RESEND_API_KEY</code> on the server to send
+                    real verification codes.
                   </p>
                 </div>
               ) : (
                 <div className="rounded-xl border border-[#0F766E]/25 bg-[#F0FAF9] dark:bg-[#0F766E]/15 p-4 text-xs text-[#115E59] dark:text-[#99F6E4] leading-relaxed space-y-2">
-                  <p className="font-semibold text-sm">Check your inbox to activate your account</p>
+                  <p className="font-semibold text-sm">Enter your 6-digit verification code</p>
                   <p>
-                    We sent a confirmation link to <strong>{pendingVerification.email}</strong>. Check
-                    your Inbox as well as Spam/Junk. Access stays locked until you click that link.
+                    We sent a 6-digit code and confirmation link to{' '}
+                    <strong>{pendingVerification.email}</strong>. Check your Inbox as well as
+                    Spam/Junk, then enter the code below to sign in right away.
                   </p>
                 </div>
               )}
 
-              {pendingVerification.notice?.verifyUrl && (
-                <div className="rounded-xl border border-[#E04843]/30 bg-[#FDF0EF] dark:bg-[#E04843]/15 p-4 text-xs text-[#7F1D1D] dark:text-[#FECACA] space-y-3">
-                  <p>
-                    Preview mode: live email delivery activates once <code>RESEND_API_KEY</code> is
-                    configured. You can test verification right now below:
-                  </p>
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={async () => {
-                      const raw = new URL(pendingVerification.notice!.verifyUrl!).searchParams.get(
-                        'verify_email',
-                      );
-                      if (!raw) return;
-                      setSubmitting(true);
-                      clearError();
-                      try {
-                        const res = await verifyEmailToken(raw);
-                        if (!res.ok) setError(res.error || 'Verification failed.');
-                      } finally {
-                        setSubmitting(false);
-                      }
-                    }}
-                    className="w-full h-10 rounded-xl bg-[#E04843] hover:bg-[#C53631] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (submitting) return;
+                  const cleanCode = emailCode.replace(/\D+/g, '').slice(0, 6);
+                  if (cleanCode.length !== 6) {
+                    setError('Please enter the 6-digit verification code from your email.');
+                    return;
+                  }
+                  setSubmitting(true);
+                  clearError();
+                  try {
+                    const res = await verifyEmailCode(pendingVerification.email, cleanCode);
+                    if (!res.ok) setError(res.error || 'Verification failed.');
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <div>
+                  <label
+                    htmlFor="email-verify-code"
+                    className="block text-xs font-medium text-[#231714] dark:text-[#EDE4DF] mb-1.5"
                   >
-                    {submitting ? 'Verifying...' : 'Confirm My Email Now (Preview)'}
-                  </button>
+                    6-digit code from your email
+                  </label>
+                  <input
+                    id="email-verify-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={emailCode}
+                    onChange={(e) => setEmailCode(e.target.value.replace(/\D+/g, '').slice(0, 6))}
+                    placeholder="000000"
+                    className="w-full h-12 px-4 rounded-xl border border-[#E8E0DC] dark:border-[#3A2D28] bg-white dark:bg-[#16100E] text-center font-mono text-xl font-bold tracking-[0.35em] text-[#231714] dark:text-[#F5EFEA] placeholder:text-[#9A8A85]/60 placeholder:tracking-[0.35em]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitting || emailCode.length !== 6}
+                  className="w-full h-11 rounded-xl bg-[#E04843] hover:bg-[#C53631] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+                >
+                  {submitting ? 'Verifying...' : 'Verify Code & Sign In'}
+                </button>
+              </form>
+
+              {(pendingVerification.notice?.previewCode || pendingVerification.notice?.verifyUrl) && (
+                <div className="rounded-xl border border-[#E04843]/30 bg-[#FDF0EF] dark:bg-[#E04843]/15 p-4 text-xs text-[#7F1D1D] dark:text-[#FECACA] space-y-2.5">
+                  <p>
+                    Preview mode: live email delivery activates once <code>SMTP_USER</code> /{' '}
+                    <code>SMTP_PASS</code> (Gmail App Password) or <code>RESEND_API_KEY</code> is
+                    configured.
+                  </p>
+                  {pendingVerification.notice?.previewCode && (
+                    <p className="text-sm font-semibold">
+                      Preview code:{' '}
+                      <span className="font-mono tracking-[0.2em]">
+                        {pendingVerification.notice.previewCode}
+                      </span>
+                    </p>
+                  )}
+                  {pendingVerification.notice?.verifyUrl && (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={async () => {
+                        const raw = new URL(pendingVerification.notice!.verifyUrl!).searchParams.get(
+                          'verify_email',
+                        );
+                        if (!raw) return;
+                        setSubmitting(true);
+                        clearError();
+                        try {
+                          const res = await verifyEmailToken(raw);
+                          if (!res.ok) setError(res.error || 'Verification failed.');
+                        } finally {
+                          setSubmitting(false);
+                        }
+                      }}
+                      className="w-full h-9 rounded-lg border border-[#E04843]/40 bg-white dark:bg-[#221A17] hover:bg-[#FAF7F5] dark:hover:bg-[#2C221E] disabled:opacity-60 text-[#C53631] dark:text-[#F89C98] text-xs font-semibold transition-colors"
+                    >
+                      {submitting ? 'Verifying...' : 'Confirm via Link Instead (Preview)'}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -334,20 +397,22 @@ export function AuthGate({ initialMode, onBackToPreview }: AuthGateProps = {}) {
                   setSubmitting(true);
                   clearError();
                   try {
-                    await resendVerificationEmail(pendingVerification.email);
+                    const res = await resendVerificationEmail(pendingVerification.email);
+                    if (res.ok) setEmailCode('');
                   } finally {
                     setSubmitting(false);
                   }
                 }}
-                className="w-full h-11 rounded-xl bg-[#231714] dark:bg-[#E04843] hover:bg-[#3A2A25] dark:hover:bg-[#C53631] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+                className="w-full h-11 rounded-xl bg-[#231714] dark:bg-[#3A2D28] hover:bg-[#3A2A25] dark:hover:bg-[#4A3B35] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
               >
-                {submitting ? 'Sending...' : 'Resend Verification Email'}
+                {submitting ? 'Sending...' : 'Resend Code & Link'}
               </button>
 
               <button
                 type="button"
                 onClick={() => {
                   clearPendingVerification();
+                  setEmailCode('');
                   setMode('login');
                   clearError();
                 }}

@@ -22,6 +22,9 @@ export interface UserAccount {
   emailVerified?: boolean;
   emailVerificationTokenHash?: string;
   emailVerificationExpiresAt?: number;
+  emailVerificationCodeHash?: string;
+  emailVerificationCodeExpiresAt?: number;
+  emailVerificationCodeAttempts?: number;
 }
 
 export interface ActivityChange {
@@ -123,10 +126,12 @@ export interface UserDirectoryRecord {
 export interface EmailVerificationNotice {
   sent: boolean;
   mode: 'sent' | 'preview' | 'failed';
+  provider?: 'smtp' | 'resend';
   to: string;
   subject: string;
   message: string;
   verifyUrl?: string;
+  previewCode?: string;
   error?: string;
 }
 

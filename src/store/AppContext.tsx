@@ -25,7 +25,12 @@ import { generateId } from '../utils/format';
 
 export type PublicUser = Omit<
   UserAccount,
-  'passwordHash' | 'emailVerificationTokenHash' | 'emailVerificationExpiresAt'
+  | 'passwordHash'
+  | 'emailVerificationTokenHash'
+  | 'emailVerificationExpiresAt'
+  | 'emailVerificationCodeHash'
+  | 'emailVerificationCodeExpiresAt'
+  | 'emailVerificationCodeAttempts'
 >;
 
 interface StudioSnapshot {
@@ -169,6 +174,7 @@ interface AppContextValue {
   clearPendingVerification: () => void;
   dismissVerificationNotice: () => void;
   verifyEmailToken: (rawToken: string) => Promise<AuthResult>;
+  verifyEmailCode: (email: string, code: string) => Promise<AuthResult>;
   resendVerificationEmail: (emailOverride?: string) => Promise<AuthResult>;
   updateProfile: (input: { name: string; username: string; phone: string }) => Promise<AuthResult>;
 
@@ -475,7 +481,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } else {
         setCurrentUser((prev) => (prev && prev.id === res.data.user.id ? res.data.user : prev));
       }
-      pushToast('Your email account has been verified! Welcome to Glamworld.');
+      pushToast("Your email account has been verified! Welcome to Jane's World.");
+      return { ok: true };
+    },
+    [apiFetch, applyAuthSession, pushToast],
+  );
+
+  const verifyEmailCode = useCallback(
+    async (emailInput: string, codeInput: string): Promise<AuthResult> => {
+      const cleanEmail = emailInput.trim().toLowerCase();
+      const cleanCode = codeInput.replace(/\s+/g, '');
+      const res = await apiFetch<{
+        verified: boolean;
+        token?: string;
+        expiresAt?: number;
+        user: PublicUser;
+        snapshot?: StudioSnapshot;
+      }>('/api/auth/verify-email-code', {
+        method: 'POST',
+        body: JSON.stringify({ email: cleanEmail, code: cleanCode }),
+      });
+      if (!res.ok) {
+        return { ok: false, error: res.error };
+      }
+      setPendingVerification(null);
+      setVerificationNotice(null);
+      if (res.data.token && res.data.snapshot && res.data.expiresAt) {
+        applyAuthSession(
+          {
+            token: res.data.token,
+            expiresAt: res.data.expiresAt,
+            user: res.data.user,
+            snapshot: res.data.snapshot,
+          },
+          'home',
+        );
+      } else {
+        setCurrentUser((prev) => (prev && prev.id === res.data.user.id ? res.data.user : prev));
+      }
+      pushToast("Email verified! Welcome to Jane's World.");
       return { ok: true };
     },
     [apiFetch, applyAuthSession, pushToast],
@@ -574,7 +618,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             'error',
           );
         } else {
-          pushToast('Account created! Please verify the link sent to your email before signing in.');
+          pushToast('Account created! Enter the 6-digit code sent to your email to sign in.');
         }
         return {
           ok: true,
@@ -1368,6 +1412,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     pendingVerification,
     clearPendingVerification,
     verifyEmailToken,
+    verifyEmailCode,
     resendVerificationEmail,
     updateProfile,
     users: state.users,

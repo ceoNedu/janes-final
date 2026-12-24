@@ -149,6 +149,9 @@ export function isSafeImageUrl(url: unknown): url is string {
       return false;
     }
   }
+  if (/^\/(?:src\/assets\/)?images\/[a-z0-9._-]+\.(?:jpe?g|png|webp)$/i.test(trimmed) && !trimmed.includes('..')) {
+    return true;
+  }
   if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
     return true;
   }

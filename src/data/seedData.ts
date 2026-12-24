@@ -18,10 +18,9 @@ export const PHOTOS = {
     'https://images.pexels.com/photos/13767165/pexels-photo-13767165.jpeg?auto=compress&cs=tinysrgb&w=900',
   knotlessWithoutAttach:
     'https://images.pexels.com/photos/36587243/pexels-photo-36587243.jpeg?auto=compress&cs=tinysrgb&w=900',
-  packingGel:
-    'https://images.pexels.com/photos/7446909/pexels-photo-7446909.jpeg?auto=compress&cs=tinysrgb&w=900',
+  packingGel: '/src/assets/images/packing_gel_style_1798137792590.jpg',
   revamping:
-    'https://images.pexels.com/photos/3993461/pexels-photo-3993461.jpeg?auto=compress&cs=tinysrgb&w=900',
+    'https://images.pexels.com/photos/10028673/pexels-photo-10028673.jpeg?auto=compress&cs=tinysrgb&w=900',
   classicBraid:
     'https://images.pexels.com/photos/7446909/pexels-photo-7446909.jpeg?auto=compress&cs=tinysrgb&w=900',
   femaleStyling:
@@ -32,10 +31,10 @@ export const PHOTOS = {
     'https://images.pexels.com/photos/7447146/pexels-photo-7447146.jpeg?auto=compress&cs=tinysrgb&w=900',
   childHaircut:
     'https://images.pexels.com/photos/7697363/pexels-photo-7697363.jpeg?auto=compress&cs=tinysrgb&w=900',
-  longWavyHair:
-    'https://images.pexels.com/photos/2269878/pexels-photo-2269878.jpeg?auto=compress&cs=tinysrgb&w=900',
-  curlyWig:
-    'https://images.pexels.com/photos/14296197/pexels-photo-14296197.jpeg?auto=compress&cs=tinysrgb&w=900',
+  longWavyHair: '/src/assets/images/bone_straight_wig_1798137790052.jpg',
+  curlyWig: '/src/assets/images/water_curl_wig_1798137791524.jpg',
+  rawBundles: '/src/assets/images/raw_virgin_bundles_1798137790562.jpg',
+  braidAttachmentPacks: '/src/assets/images/braid_attachment_packs_1798137789329.jpg',
   hairOilBottles:
     'https://images.pexels.com/photos/40557468/pexels-photo-40557468.jpeg?auto=compress&cs=tinysrgb&w=900',
   careProducts:
@@ -264,7 +263,7 @@ export const SEED_CATALOG: CatalogProduct[] = [
       'Unprocessed tangle-free weft bundles with rich natural luster ideal for sew-ins, custom wigs, and styling.',
     price: 88000,
     stock: 14,
-    imageUrl: PHOTOS.wigInstall,
+    imageUrl: PHOTOS.rawBundles,
     featured: true,
     lengthOrSize: '18" / 20" / 22" Set',
   },
@@ -276,7 +275,7 @@ export const SEED_CATALOG: CatalogProduct[] = [
       'Itch-free, hot-water-set braiding hair fibers formulated specifically for silky knotless braids.',
     price: 6500,
     stock: 48,
-    imageUrl: PHOTOS.knotlessWithAttach,
+    imageUrl: PHOTOS.braidAttachmentPacks,
     featured: false,
     lengthOrSize: '2 Packs · 26 inches',
   },

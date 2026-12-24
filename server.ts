@@ -12,6 +12,7 @@ import {
 } from './src/server/db.ts';
 import { checkSupabaseStatus, syncUserEventToSupabase } from './src/server/supabase.ts';
 import {
+  createEmailVerificationCode,
   createEmailVerificationToken,
   hashVerificationToken,
   sendWelcomeVerificationEmail,
@@ -463,6 +464,7 @@ export function createApiApp(): express.Express {
     const username = requestedUsername || generateUniqueUsername(db, name || email.split('@')[0]);
     const now = new Date().toISOString();
     const verification = createEmailVerificationToken();
+    const emailCode = createEmailVerificationCode();
     const newUser: UserAccount = {
       id: secureId('usr'),
       username,
@@ -480,6 +482,9 @@ export function createApiApp(): express.Express {
       emailVerified: false,
       emailVerificationTokenHash: verification.tokenHash,
       emailVerificationExpiresAt: verification.expiresAt,
+      emailVerificationCodeHash: hashPassword(emailCode.code),
+      emailVerificationCodeExpiresAt: emailCode.expiresAt,
+      emailVerificationCodeAttempts: 0,
     };
 
     db.users.unshift(newUser);
@@ -505,6 +510,7 @@ export function createApiApp(): express.Express {
       to: newUser.email,
       name: newUser.name,
       verifyUrl,
+      verificationCode: emailCode.code,
       isProd: IS_PROD,
     });
 
@@ -553,6 +559,9 @@ export function createApiApp(): express.Express {
     user.emailVerified = true;
     user.emailVerificationTokenHash = undefined;
     user.emailVerificationExpiresAt = undefined;
+    user.emailVerificationCodeHash = undefined;
+    user.emailVerificationCodeExpiresAt = undefined;
+    user.emailVerificationCodeAttempts = undefined;
     const now = new Date().toISOString();
     user.updatedAt = now;
     user.lastLoginAt = now;
@@ -573,6 +582,119 @@ export function createApiApp(): express.Express {
       user,
       action: 'auth.email_verified',
       description: `Email verified: ${user.name} (@${user.username}, ${user.email})`,
+      ip: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+
+    const { token, expiresAt } = createSessionToken(user.id, 'user');
+    res.json({
+      verified: true,
+      token,
+      expiresAt,
+      user: sanitizeUserForClient(user),
+      snapshot: buildScopedSnapshot({ uid: user.id, role: 'user' }),
+    });
+  });
+
+  app.post('/api/auth/verify-email-code', authLimiter, async (req, res) => {
+    const email = sanitizeText(req.body?.email, 160).toLowerCase();
+    const code = sanitizeText(req.body?.code, 12).replace(/\s+/g, '');
+    if (!isValidEmail(email)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      res.status(400).json({ error: 'Please enter the 6-digit verification code from your email.' });
+      return;
+    }
+
+    const lockKey = `verify-email:${getClientKey(req)}:${email}`;
+    const lock = checkLoginLockout(lockKey);
+    if (lock.locked) {
+      res.setHeader('Retry-After', String(lock.retryAfterSec));
+      res.status(429).json({
+        error: `Too many failed verification attempts. Please wait ${lock.retryAfterSec}s before trying again.`,
+      });
+      return;
+    }
+
+    const db = getDb();
+    const user = db.users.find(
+      (u) => u.email.toLowerCase() === email && u.role === 'user' && u.authMethod === 'email',
+    );
+    if (!user || user.emailVerified || !user.emailVerificationCodeHash) {
+      recordFailedLogin(lockKey);
+      res.status(400).json({
+        error: 'This verification code is invalid or has already been used. Click Resend for a new code.',
+      });
+      return;
+    }
+    if (!user.emailVerificationCodeExpiresAt || Date.now() > user.emailVerificationCodeExpiresAt) {
+      user.emailVerificationCodeHash = undefined;
+      user.emailVerificationCodeExpiresAt = undefined;
+      user.emailVerificationCodeAttempts = undefined;
+      saveDb(db);
+      res.status(400).json({ error: 'This verification code has expired. Please request a new one.' });
+      return;
+    }
+    if ((user.emailVerificationCodeAttempts ?? 0) >= 5) {
+      user.emailVerificationCodeHash = undefined;
+      user.emailVerificationCodeExpiresAt = undefined;
+      user.emailVerificationCodeAttempts = undefined;
+      saveDb(db);
+      res.status(429).json({
+        error: 'Too many incorrect codes. Please click Resend to get a new verification code.',
+      });
+      return;
+    }
+    if (!verifyPassword(code, user.emailVerificationCodeHash)) {
+      const nextAttempts = (user.emailVerificationCodeAttempts ?? 0) + 1;
+      user.emailVerificationCodeAttempts = nextAttempts;
+      recordFailedLogin(lockKey);
+      if (nextAttempts >= 5) {
+        user.emailVerificationCodeHash = undefined;
+        user.emailVerificationCodeExpiresAt = undefined;
+        user.emailVerificationCodeAttempts = undefined;
+        saveDb(db);
+        res.status(429).json({
+          error: 'Too many incorrect codes. Please click Resend to get a new verification code.',
+        });
+        return;
+      }
+      saveDb(db);
+      res.status(401).json({
+        error: `Incorrect verification code. ${5 - nextAttempts} attempt(s) left before you need a new code.`,
+      });
+      return;
+    }
+
+    clearFailedLogins(lockKey);
+    user.emailVerified = true;
+    user.emailVerificationTokenHash = undefined;
+    user.emailVerificationExpiresAt = undefined;
+    user.emailVerificationCodeHash = undefined;
+    user.emailVerificationCodeExpiresAt = undefined;
+    user.emailVerificationCodeAttempts = undefined;
+    const now = new Date().toISOString();
+    user.updatedAt = now;
+    user.lastLoginAt = now;
+    user.lastActiveAt = now;
+    user.loginCount = (user.loginCount ?? 0) + 1;
+    recordActivity(db, {
+      req,
+      user,
+      action: 'auth.email_verified',
+      entityType: 'user',
+      entityId: user.id,
+      description: `Email verified via 6-digit code for @${ensureUsernameOnUser(db, user)}`,
+      changes: [{ field: 'emailVerified', before: false, after: true }],
+    });
+    saveDb(db);
+
+    await syncUserEventToSupabase({
+      user,
+      action: 'auth.email_verified',
+      description: `Email verified via code: ${user.name} (@${user.username}, ${user.email})`,
       ip: req.ip,
       userAgent: req.get('user-agent'),
     });
@@ -628,8 +750,12 @@ export function createApiApp(): express.Express {
     }
 
     const verification = createEmailVerificationToken();
+    const emailCode = createEmailVerificationCode();
     user.emailVerificationTokenHash = verification.tokenHash;
     user.emailVerificationExpiresAt = verification.expiresAt;
+    user.emailVerificationCodeHash = hashPassword(emailCode.code);
+    user.emailVerificationCodeExpiresAt = emailCode.expiresAt;
+    user.emailVerificationCodeAttempts = 0;
     saveDb(db);
 
     const verifyUrl = `${resolveAppBaseUrl(req)}/?verify_email=${encodeURIComponent(verification.rawToken)}`;
@@ -637,12 +763,13 @@ export function createApiApp(): express.Express {
       to: user.email,
       name: user.name,
       verifyUrl,
+      verificationCode: emailCode.code,
       isProd: IS_PROD,
     });
 
     res.json({
       sent: true,
-      message: 'If an unverified account matches that email, a confirmation link has been sent.',
+      message: 'If an unverified account matches that email, a verification code and link have been sent.',
       emailVerification,
     });
   });
@@ -672,7 +799,7 @@ export function createApiApp(): express.Express {
     if (user.authMethod === 'email' && user.emailVerified === false) {
       clearFailedLogins(lockKey);
       res.status(403).json({
-        error: 'Please verify your email address before signing in. Check your inbox for the confirmation link.',
+        error: 'Please verify your email address before signing in. Enter the 6-digit code from your email or request a new one.',
         requiresVerification: true,
         pendingEmail: user.email,
         pendingName: user.name,

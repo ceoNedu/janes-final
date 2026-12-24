@@ -63,11 +63,11 @@ export function EmailVerificationBanner() {
           </div>
           <div className="text-xs sm:text-sm text-[#231714] dark:text-[#F5EFEA] leading-relaxed min-w-0">
             <p className="font-semibold">
-              {verificationNotice?.subject || 'Welcome to Glamworld — Please Confirm Your Account'}
+              {verificationNotice?.subject || "Welcome to Jane's World — Confirm Your Account"}
             </p>
             <p className="text-[#4A3B36] dark:text-[#D1C4BC] mt-0.5">
               {verificationNotice?.message ||
-                `Hello ${currentUser.name}, welcome! Thank you for choosing Glamworld. Please confirm your account creation using the verification link sent to ${currentUser.email}.`}
+                `Hello ${currentUser.name}, welcome to Jane's World. Please confirm your account using the 6-digit code or verification link sent to ${currentUser.email}.`}
             </p>
             {verificationNotice?.mode === 'failed' && verificationNotice.error ? (
               <p className="text-[11px] font-medium text-[#A12622] dark:text-[#FCA5A5] mt-1">
@@ -76,7 +76,9 @@ export function EmailVerificationBanner() {
             ) : (
               previewToken && (
                 <p className="text-[11px] text-[#806F69] dark:text-[#B8A9A1] mt-1">
-                  Preview mode: live email delivery activates once <code>RESEND_API_KEY</code> is added. Click Confirm Account below to test verification right away.
+                  Preview mode: live email delivery activates once <code>SMTP_USER</code> /{' '}
+                  <code>SMTP_PASS</code> (Gmail App Password) or <code>RESEND_API_KEY</code> is
+                  added. Click Confirm Account below to test verification right away.
                 </p>
               )
             )}

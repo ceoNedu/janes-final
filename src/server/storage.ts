@@ -25,6 +25,10 @@ const SENSITIVE_FIELD_NAMES = new Set([
   'tokenHash',
   'emailVerificationTokenHash',
   'emailVerificationExpiresAt',
+  'emailVerificationCodeHash',
+  'emailVerificationCodeExpiresAt',
+  'emailVerificationCodeAttempts',
+  'verificationCode',
   'receiptImage',
   'accountNumber',
 ]);

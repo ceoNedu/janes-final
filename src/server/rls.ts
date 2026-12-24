@@ -55,7 +55,12 @@ export function requireAdmin(req: AuthenticatedRequest, res: Response, next: Nex
 
 export type PublicUser = Omit<
   UserAccount,
-  'passwordHash' | 'emailVerificationTokenHash' | 'emailVerificationExpiresAt'
+  | 'passwordHash'
+  | 'emailVerificationTokenHash'
+  | 'emailVerificationExpiresAt'
+  | 'emailVerificationCodeHash'
+  | 'emailVerificationCodeExpiresAt'
+  | 'emailVerificationCodeAttempts'
 >;
 
 export function sanitizeUserForClient(user: UserAccount): PublicUser {
@@ -63,6 +68,9 @@ export function sanitizeUserForClient(user: UserAccount): PublicUser {
     passwordHash: _removedPw,
     emailVerificationTokenHash: _removedToken,
     emailVerificationExpiresAt: _removedExpiry,
+    emailVerificationCodeHash: _removedCodeHash,
+    emailVerificationCodeExpiresAt: _removedCodeExpiry,
+    emailVerificationCodeAttempts: _removedCodeAttempts,
     ...safe
   } = user;
   return safe;
